@@ -502,7 +502,7 @@
         <span id="desert-remain">剩余目标：3</span>
       </div>
     </div>
-    <div class="desert-bottom-tip">👆 快速点击远处弹出的靶子，甩出大锅盖击碎它们！（超时扣血！）</div>
+    <div class="desert-bottom-tip" id="desert-tip">👆 点冒头的蓄力招财猫甩出锅盖打回去！（锅盖飞回手中才能再扔！）</div>
   </div>
 
   <!-- 战斗 HUD -->
@@ -1251,7 +1251,7 @@ function createDetailedCharacter(cfg) {
   const leftArmObj = makeArm(-1), rightArmObj = makeArm(1);
   bodyPivot.add(leftArmObj.shoulderPivot, rightArmObj.shoulderPivot);
 
-  let ladleGroup = null, shieldMesh = null, riotShield = null, slashArc = null;
+  let ladleGroup = null, shieldMesh = null, riotShield = null, trayMesh = null, slashArc = null;
   if (cfg.hasLadle) {
     ladleGroup = createDetailedLadle(cfg.ladleScale || 1.0);
     ladleGroup.position.set(0, -0.05, 0.06); ladleGroup.rotation.x = Math.PI * 0.45;
@@ -1268,8 +1268,13 @@ function createDetailedCharacter(cfg) {
     bodyPivot.add(shieldMesh);
   }
   if (cfg.hasTray) {
-    const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.22, 0.026, 20), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.18 }));
-    tray.position.set(0, -0.05, 0.16); leftArmObj.wristPivot.add(tray);
+    trayMesh = new THREE.Group();
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.31, 0.032, 22), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.16 }));
+    const rimT = new THREE.Mesh(new THREE.TorusGeometry(0.355, 0.016, 8, 22), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9 }));
+    rimT.rotation.x = Math.PI / 2; rimT.position.y = 0.012;
+    trayMesh.add(plate, rimT);
+    trayMesh.position.set(0, -0.04, 0.22);
+    leftArmObj.wristPivot.add(trayMesh);
   }
   if (cfg.hasGun) {
     const gun = new THREE.Group();
@@ -1304,7 +1309,7 @@ function createDetailedCharacter(cfg) {
   return {
     root, bodyPivot, headGroup, headMesh, faceMat, skinMat,
     leftLeg: leftLegObj, rightLeg: rightLegObj, leftArm: leftArmObj, rightArm: rightArmObj,
-    ladleGroup, shieldMesh, riotShield, slashArc, orbitHalo: null, iconSprite, detachableHat, shadowDisc,
+    ladleGroup, shieldMesh, riotShield, trayMesh, slashArc, orbitHalo: null, iconSprite, detachableHat, shadowDisc,
     setMood(mood) { const f = ensureFaceTextures(); if (f[mood]) { faceMat.map = f[mood]; faceMat.needsUpdate = true; } }
   };
 }
@@ -1634,27 +1639,47 @@ function buildAllWorlds(scene) {
   const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(6.5, 28), new THREE.MeshBasicMaterial({ color: 0xfb923c }));
   sunDisc.position.set(0, 12, -34); dGroup.add(sunDisc);
 
-  // 西部木质酒馆牌坊 + 栅栏 + 仙人掌
-  const salWood = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
-  const pL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 5.2, 0.5), salWood); pL.position.set(-6.5, 2.6, -15);
-  const pR = pL.clone(); pR.position.x = 6.5;
-  const arch = new THREE.Mesh(new THREE.BoxGeometry(14.5, 1.4, 0.45), new THREE.MeshBasicMaterial({ map: makeTextTexture("🤠 WESTERN POT-LID SALOON 🌵", { bg: "#78350f", border: "#facc15", color: "#fef08a", fontSize: 40 }) }));
-  arch.position.set(0, 5.2, -15); dGroup.add(pL, pR, arch);
+  // 西部木质酒馆 3×3 九宫格打地鼠窗墙（致敬 Tenna 西部反应小游戏！）
+  const salWood = new THREE.MeshStandardMaterial({ color: 0x7c3f1d, roughness: 0.82 });
+  const darkBeam = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.78 });
+  const holeMat = new THREE.MeshBasicMaterial({ color: 0x180e0a });
+  const wallBack = new THREE.Mesh(new THREE.BoxGeometry(11.6, 8.6, 0.5), salWood);
+  wallBack.position.set(0, 4.4, -12.6); dGroup.add(wallBack);
+  const arch = new THREE.Mesh(
+    new THREE.BoxGeometry(12.2, 1.35, 0.55),
+    new THREE.MeshBasicMaterial({ map: makeTextTexture("🤠 西部九宫格 · 招财猫枪战 🌵", { bg: "#5c260a", border: "#facc15", color: "#fef08a", fontSize: 44 }) })
+  );
+  arch.position.set(0, 9.2, -12.4); dGroup.add(arch);
+
+  // 构建 9 个精准排布的木窗格（3行×3列），记录世界坐标供招财猫冒头！
+  world.desertWindows = [];
+  const winCols = [-3.3, 0, 3.3];
+  const winRows = [6.8, 4.4, 2.0]; // 上中下三行
+  winRows.forEach((wy, r) => {
+    winCols.forEach((wx, c) => {
+      const hole = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.8), holeMat);
+      hole.position.set(wx, wy, -12.32); dGroup.add(hole);
+      // 四条木窗框 + 窗台
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.22, 0.35), darkBeam); topBar.position.set(wx, wy + 0.98, -12.25);
+      const botBar = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.28, 0.52), darkBeam); botBar.position.set(wx, wy - 0.98, -12.18);
+      const lBar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.9, 0.35), darkBeam); lBar.position.set(wx - 1.18, wy, -12.25);
+      const rBar = lBar.clone(); rBar.position.x = wx + 1.18;
+      dGroup.add(topBar, botBar, lBar, rBar);
+      world.desertWindows.push({
+        idx: r * 3 + c,
+        pos: new THREE.Vector3(world.desertOrigin.x + wx, wy - 0.12, world.desertOrigin.z - 12.15)
+      });
+    });
+  });
 
   const cactusMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
-  [[-9.5, -10], [9.5, -11], [-11, -18], [10.5, -19], [-5.2, -20], [5.8, -19]].forEach(([cx, cz]) => {
+  [[-8.5, -10], [8.5, -10.5], [-10.5, -17], [10.5, -17.5]].forEach(([cx, cz]) => {
     const cg = new THREE.Group(); cg.position.set(cx, 0, cz);
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 3.2, 10), cactusMat); trunk.position.y = 1.6;
     const arm1 = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 1.1, 8), cactusMat); arm1.position.set(0.55, 2.0, 0); arm1.rotation.z = -0.3;
     const arm2 = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.9, 8), cactusMat); arm2.position.set(-0.55, 1.6, 0); arm2.rotation.z = 0.35;
     cg.add(trunk, arm1, arm2); dGroup.add(cg);
   });
-
-  // 木栅栏
-  for (let fx = -10; fx <= 10; fx += 2.5) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.25, 0.22), salWood); post.position.set(fx, 0.62, -9.2); dGroup.add(post);
-  }
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(21, 0.16, 0.12), salWood); rail.position.set(0, 0.95, -9.2); dGroup.add(rail);
 
   return world;
 }
@@ -1947,11 +1972,12 @@ window.initWokWarriorGame = function initWokWarriorGame() {
   const joyZone = $("joystick-zone"), joyKnob = $("joystick-knob"), lookZone = $("look-zone");
 
   function setJoyVisual(dx, dy) {
-    const maxR = 40, dist = Math.hypot(dx, dy), cl = Math.min(dist, maxR), ang = Math.atan2(dy, dx);
+    // 提高摇杆灵敏度（32px 即可拉满，指哪转哪更跟手！）
+    const maxR = 32, dist = Math.hypot(dx, dy), cl = Math.min(dist, maxR), ang = Math.atan2(dy, dx);
     const cx = Math.cos(ang) * cl, cy = Math.sin(ang) * cl;
     joyKnob.style.transform = `translate(calc(-50% + ${cx}px), calc(-50% + ${cy}px))`;
     input.moveX = cx / maxR; input.moveZ = cy / maxR;
-    if (cl > 8) G.player.lockedTarget = null;
+    if (cl > 5) G.player.lockedTarget = null;
   }
   function resetJoy() { input.joyId = null; joyKnob.style.transform = "translate(-50%, -50%)"; input.moveX = 0; input.moveZ = 0; }
 
@@ -2175,6 +2201,7 @@ window.initWokWarriorGame = function initWokWarriorGame() {
     G.mascotStage.desertTargets = [];
     G.mascotStage.desertLids.forEach(l => scene.remove(l.mesh));
     G.mascotStage.desertLids = [];
+    G.mascotStage.desertLidActive = null;
   }
 
   // 中场小游戏② / 尾杀 2/3：店内特警幻象回忆杀！
@@ -2211,9 +2238,36 @@ window.initWokWarriorGame = function initWokWarriorGame() {
     });
   }
 
-  // 中场小游戏③ / 尾杀 3/3：西部荒漠飞盖神枪手！
+  // 构建九宫格窗格里冒头的迷你蓄力招财猫模型
+  function createWindowCatMesh(isGolden = false) {
+    ensureFaceTextures();
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: isGolden ? 0xfacc15 : 0xfffbf0, roughness: 0.25, metalness: isGolden ? 0.65 : 0.1 });
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.68, 22, 16), bodyMat);
+    head.scale.set(1.1, 0.96, 0.92);
+    const faceMat = new THREE.MeshBasicMaterial({ map: MASCOT_TEX.showtime, transparent: true, depthWrite: false });
+    const face = new THREE.Mesh(new THREE.SphereGeometry(0.70, 20, 14, -Math.PI * 0.36, Math.PI * 0.72, Math.PI * 0.2, Math.PI * 0.62), faceMat);
+    face.scale.set(1.1, 0.96, 0.92); face.rotation.y = -Math.PI / 2;
+    const earMat = new THREE.MeshStandardMaterial({ color: isGolden ? 0xeab308 : 0xfffbf0 });
+    const pinkMat = new THREE.MeshStandardMaterial({ color: 0xfb7185 });
+    [-1, 1].forEach(s => {
+      const e = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.48, 10), earMat); e.position.set(s * 0.5, 0.58, 0); e.rotation.z = -s * 0.32;
+      const p = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.3, 8), pinkMat); p.position.set(s * 0.48, 0.56, 0.08); p.rotation.z = -s * 0.32;
+      g.add(e, p);
+    });
+    // 蓄力危险光圈（随蓄力进度不断变红收缩，没及时打回去就会发射攻击！）
+    const chargeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.76, 0.94, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    );
+    chargeRing.position.z = 0.72;
+    g.add(head, face, chargeRing);
+    return { group: g, bodyMat, faceMat, chargeRing };
+  }
+
+  // 中场小游戏③ / 尾杀 3/3：西部九宫格招财猫打地鼠（唯一锅盖往返机制！）
   function enterDesertMinigame(isGauntlet = false) {
-    tvCutTo(isGauntlet ? "⚡ 5秒尾杀 3/3：西部一发入魂！" : "📺 跨界秀③：西部沙漠飞盖神枪手！", () => {
+    tvCutTo(isGauntlet ? "⚡ 5秒尾杀 3/3：九宫格一发入魂！" : "📺 跨界秀③：西部九宫格招财猫决斗！", () => {
       setArenaEnv("desert");
       clearNonBossEnemies();
       clearDesertTargets();
@@ -2223,12 +2277,13 @@ window.initWokWarriorGame = function initWokWarriorGame() {
       G.mascotStage.mgTimer = isGauntlet ? 5.5 : 30.0;
       G.mascotStage.desertRound = 1;
       G.mascotStage.desertMaxRounds = isGauntlet ? 1 : 3;
+      G.mascotStage.desertLidActive = null; // 唯一一只飞出/回旋中的锅盖
 
       ui.combatHud.classList.remove("active"); ui.cookHud.classList.add("hidden");
       ui.showtimeBar.classList.remove("show"); ui.btnCam.style.display = "none";
       ui.crosshair.classList.remove("show"); ui.lookHint.classList.remove("show");
       ui.desertHud.classList.add("active");
-      ui.desertTitle.textContent = isGauntlet ? "⚡ 5秒尾杀 3/3：西部黄金靶一发入魂！" : "🤠 西部荒漠 · 飞盖神枪手！";
+      ui.desertTitle.textContent = isGauntlet ? "⚡ 5秒尾杀 3/3：敲回黄金招财猫！" : "🤠 西部九宫格 · 招财猫打地鼠！";
 
       playerMesh.root.visible = false;
       fp.rig.visible = true;
@@ -2236,10 +2291,10 @@ window.initWokWarriorGame = function initWokWarriorGame() {
       fp.fpShieldPivot.position.set(-0.26, -0.22, -0.52);
       fp.fpShieldPivot.rotation.set(0.18, 0.35, 0.25);
 
-      // 相机架在西部荒漠决斗位，正对远方木栅栏与红岩落日！
+      // 正对 3×3 九宫格西部木窗墙，9 个窗格清晰完整呈现在竖屏中央！
       const o = world.desertOrigin;
-      G.camTargetPos.set(o.x, 2.25, o.z + 2.5);
-      G.camTargetLook.set(o.x, 2.05, o.z - 14.0);
+      G.camTargetPos.set(o.x, 4.35, o.z + 1.8);
+      G.camTargetLook.set(o.x, 4.45, o.z - 12.2);
       camera.position.copy(G.camTargetPos);
       G.camCurrentLook.copy(G.camTargetLook);
       sfx.setBGM("showtime");
@@ -2250,35 +2305,21 @@ window.initWokWarriorGame = function initWokWarriorGame() {
 
   function spawnDesertWave(count, isGolden = false) {
     clearDesertTargets();
-    const o = world.desertOrigin;
-    const slots = [
-      [-4.6, -11.5], [0, -13.0], [4.6, -11.5],
-      [-2.8, -15.5], [2.8, -15.5]
-    ];
-    // 随机打乱选出 count 个位置
-    const chosen = slots.sort(() => Math.random() - 0.5).slice(0, count);
-    chosen.forEach(([sx, sz], i) => {
-      const group = new THREE.Group();
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.7, 8), new THREE.MeshStandardMaterial({ color: 0x78350f }));
-      post.position.y = 0.85;
-      const board = new THREE.Mesh(
-        new THREE.BoxGeometry(isGolden ? 2.4 : 2.0, isGolden ? 2.4 : 2.0, 0.18),
-        new THREE.MeshBasicMaterial({ map: desertTargetTex[isGolden ? 2 : (i % 2)] })
-      );
-      board.position.y = 2.25;
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(isGolden ? 1.45 : 1.18, 0.08, 8, 24), new THREE.MeshBasicMaterial({ color: isGolden ? 0xfacc15 : 0xff1e38 }));
-      rim.position.set(0, 2.25, 0.11);
-      group.add(post, board, rim);
-      group.position.set(o.x + sx, -2.5, o.z + sz); // 从沙地弹起！
-      scene.add(group);
+    const chosen = world.desertWindows.slice().sort(() => Math.random() - 0.5).slice(0, count);
+    chosen.forEach((win, i) => {
+      const cat = createWindowCatMesh(isGolden);
+      // 初始藏在窗洞深处，迅速探出头开始蓄力！
+      cat.group.position.set(win.pos.x, win.pos.y, win.pos.z - 1.4);
+      scene.add(cat.group);
       G.mascotStage.desertTargets.push({
-        group,
-        baseX: o.x + sx,
-        targetY: 0,
-        z: o.z + sz,
-        phase: Math.random() * 6,
-        swayAmp: isGolden ? 1.4 : (G.mascotStage.desertRound >= 2 ? 1.6 : 0.6),
-        hit: false
+        group: cat.group,
+        cat,
+        winPos: win.pos.clone(),
+        chargeTime: isGolden ? 3.8 : (G.mascotStage.desertRound === 3 ? 3.2 : 3.7),
+        chargeElapsed: -i * 0.45, // 错峰冒头蓄力，节奏更有张力！
+        hit: false,
+        attacked: false,
+        knockBack: 0
       });
     });
     updateDesertUI();
@@ -2287,34 +2328,48 @@ window.initWokWarriorGame = function initWokWarriorGame() {
   function updateDesertUI() {
     const alive = G.mascotStage.desertTargets.filter(t => !t.hit).length;
     ui.desertRound.textContent = `第 ${G.mascotStage.desertRound} / ${G.mascotStage.desertMaxRounds} 轮`;
-    ui.desertRemain.textContent = `剩余目标：${alive}`;
+    ui.desertRemain.textContent = G.mascotStage.desertLidActive ? "🥏 锅盖飞行往返中..." : `🐱 蓄力招财猫：${alive}`;
   }
 
-  // 点击西部沙漠远方靶子 -> 甩出正经大锅盖极速飞去砸碎！
+  // 点击冒头的招财猫 -> 扔出【唯一的一只锅盖】，必须等飞回手里才能再扔！
   function tryShootDesertTarget(clientX, clientY) {
+    const MS = G.mascotStage;
+    // 锅盖只有一个，还在飞行/回旋途中时不能再扔！
+    if (MS.desertLidActive) {
+      sfx.tone(220, 0.05, "square", 0.08);
+      return;
+    }
+
     const rect = container.getBoundingClientRect();
     const tx = clientX - rect.left, ty = clientY - rect.top;
     let hitT = null, bestPx = 115;
-    for (const t of G.mascotStage.desertTargets) {
-      if (t.hit) continue;
-      const center = t.group.position.clone().add(new THREE.Vector3(0, 2.25, 0));
-      const p = center.clone().project(camera);
+    for (const t of MS.desertTargets) {
+      if (t.hit || t.chargeElapsed < -0.05) continue;
+      const p = t.winPos.clone().project(camera);
       if (p.z > 1) continue;
       const d = Math.hypot((p.x * 0.5 + 0.5) * rect.width - tx, (-p.y * 0.5 + 0.5) * rect.height - ty);
       if (d < bestPx) { bestPx = d; hitT = t; }
     }
     if (!hitT) return;
 
-    hitT.hit = true;
     sfx.playShieldThrow();
     G.player.throwAnim = 1.0;
+    fp.fpShieldPivot.visible = false; // 手里的唯一锅盖飞出去了！
 
-    // 发射一只真实旋转飞出的 3D 大锅盖直冲靶心！
     const lid = createRealPotLid(0.95);
-    lid.position.copy(camera.position).add(new THREE.Vector3(-0.3, -0.35, -0.8));
+    const handWorldPos = camera.position.clone().add(new THREE.Vector3(-0.35, -0.35, -0.9));
+    lid.position.copy(handWorldPos);
     scene.add(lid);
-    const dest = hitT.group.position.clone().add(new THREE.Vector3(0, 2.25, 0));
-    G.mascotStage.desertLids.push({ mesh: lid, start: lid.position.clone(), dest, t: 0, targetObj: hitT });
+
+    MS.desertLidActive = {
+      mesh: lid,
+      start: handWorldPos,
+      dest: hitT.winPos.clone().add(new THREE.Vector3(0, 0, 0.55)),
+      t: 0,
+      phase: "out", // out(0.22s飞去砸猫) -> return(0.24s飞回手里)
+      targetObj: hitT
+    };
+    MS.desertLids.push(MS.desertLidActive);
     updateDesertUI();
   }
 
@@ -2425,13 +2480,16 @@ window.initWokWarriorGame = function initWokWarriorGame() {
     const actor = {
       id: Math.random().toString(36).slice(2),
       type: opts.type, name: opts.name || "路人",
+      personality: opts.personality || "coward", // coward(逃跑) | brawler(勇敢扑上攻击) | tray_fighter(托盘格挡反击)
       isStage1Target: !!opts.isStage1Target, isHiddenTarget: !!opts.isHiddenTarget, isBoss: !!opts.isBoss,
       mesh, pos: opts.pos.clone(), vel: new THREE.Vector3(), rotY: 0,
       hp: opts.hp || 40, maxHp: opts.hp || 40, speed: opts.speed || 4.2,
       radius: (opts.scale || 1) * (opts.radiusBase || 0.56),
       state: opts.initialState || "idle", redFaced: !!opts.redFaced, hatLaunched: false,
       shootCd: 1.0 + Math.random() * 1.4, shootKick: 0,
-      skillCd: 2.2, skillIdx: 0, spinTimer: 0, stunTimer: 0, flashTimer: 0, deadTimer: 0,
+      meleeCd: 0.8 + Math.random() * 0.7, meleeAnim: 0,
+      trayGuard: !!opts.hasTray, trayBroken: false,
+      skillCd: 2.0, skillIdx: 0, spinTimer: 0, stunTimer: 0, flashTimer: 0, deadTimer: 0,
       hasShield: !!opts.hasRiotShield, shieldBroken: false, animPhase: Math.random() * 10
     };
     G.enemies.push(actor);
@@ -2551,6 +2609,24 @@ window.initWokWarriorGame = function initWokWarriorGame() {
         }
       }
     }
+    // 服务员大银托盘正面格挡机制（轻击铛一声格挡，重击/三连斩/飞盖直接打飞托盘！）
+    if (e.trayGuard && !e.trayBroken) {
+      if (fromShield || heavy) {
+        e.trayBroken = true;
+        if (e.mesh.trayMesh) e.mesh.trayMesh.visible = false;
+        spawnParticles(e.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xe2e8f0, 12, 6, 0.14, 12);
+        spawnFloatText(e.pos.clone().add(new THREE.Vector3(0, 2.4, 0)), "💥 托盘被打飞了!", "#ffe066", 17);
+      } else {
+        const enemyFwd = new THREE.Vector3(Math.sin(e.rotY), 0, Math.cos(e.rotY));
+        if (enemyFwd.dot(knockDir.clone().negate()) > 0.15) {
+          sfx.playBlock(false);
+          e.vel.addScaledVector(knockDir, 4.5);
+          spawnParticles(e.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xffffff, 8, 5, 0.12, 10);
+          spawnFloatText(e.pos.clone().add(new THREE.Vector3(0, 2.25, 0)), "🍽️ 托盘格挡! 用三连重劈破防", "#e2e8f0", 14);
+          dmg = Math.round(dmg * 0.35);
+        }
+      }
+    }
 
     e.hp -= dmg; e.flashTimer = 0.14;
     addCombo(); sfx.playHit(heavy); triggerComicSlash(G.player.attackCombo || 1);
@@ -2563,8 +2639,18 @@ window.initWokWarriorGame = function initWokWarriorGame() {
 
     if (G.state === "stage1") {
       G.enemies.forEach(o => {
-        if ((o.type === "customer" || o.type === "waiter") && o.state !== "dead_fly" && o.state !== "dead_lie" && o.state !== "flee") {
-          o.state = "flee"; o.mesh.setMood("panic"); o.mesh.iconSprite.material.map = texPanicIcon; o.mesh.iconSprite.material.opacity = 1; o.mesh.iconSprite.material.needsUpdate = true;
+        if ((o.type === "customer" || o.type === "waiter") && o.state === "idle") {
+          if (o.personality === "brawler" || o.personality === "tray_fighter") {
+            o.state = "fight";
+            o.mesh.setMood("rage");
+            o.mesh.iconSprite.material.map = texRageIcon;
+            o.mesh.iconSprite.material.opacity = 1; o.mesh.iconSprite.material.needsUpdate = true;
+          } else {
+            o.state = "flee";
+            o.mesh.setMood("panic");
+            o.mesh.iconSprite.material.map = texPanicIcon;
+            o.mesh.iconSprite.material.opacity = 1; o.mesh.iconSprite.material.needsUpdate = true;
+          }
         }
       });
     }
@@ -2721,20 +2807,21 @@ window.initWokWarriorGame = function initWokWarriorGame() {
     ui.objText.textContent = "🎯 摇杆控走与转视角 · 点人冲刺敲飞！";
     sfx.setBGM("battle");
 
-    if (G.cook.waiterActor) { G.cook.waiterActor.isStage1Target = true; G.cook.waiterActor.state = "taunt"; }
-    if (G.cook.custActor) { G.cook.custActor.isStage1Target = true; G.cook.custActor.state = "taunt"; }
+    if (G.cook.waiterActor) { G.cook.waiterActor.isStage1Target = true; G.cook.waiterActor.personality = "tray_fighter"; G.cook.waiterActor.state = "fight"; }
+    if (G.cook.custActor) { G.cook.custActor.isStage1Target = true; G.cook.custActor.personality = "brawler"; G.cook.custActor.state = "fight"; }
 
+    // 顾客与服务员性格差异化：有的惊恐逃跑，有的红温勇敢扑上来干架，服务员还会用托盘格挡+拍脸！
     const mainSpawns = [
-      { pos: [-5.5,-2.5], type: "customer", name: "干饭大叔", shirt: 0x059669, hair: 0x111827 },
-      { pos: [5.8,-2.2],  type: "waiter",   name: "摸鱼服务员", shirt: 0xdc1c2e, tie: 0xfef08a, hair: 0x3f2305, hasTray: true },
-      { pos: [-6.2,3.8],  type: "customer", name: "催菜大妈", shirt: 0xdb2777, hair: 0x451a03, ponytail: true },
-      { pos: [1.8,3.6],   type: "customer", name: "手机低头族", shirt: 0x4f46e5, hair: 0x1f2937 },
-      { pos: [7.2,4.2],   type: "customer", name: "拼桌老兄", shirt: 0xd97706, hair: 0x27272a },
-      { pos: [-3.5,9.2],  type: "waiter",   name: "传菜小哥", shirt: 0xdc1c2e, tie: 0xffffff, hair: 0x111827, hasTray: true },
-      { pos: [4.2,9.5],   type: "customer", name: "暴躁食客", shirt: 0x0284c7, hair: 0x3b2f2f },
-      { pos: [0.2,11.4],  type: "customer", name: "准备溜走哥", shirt: 0x65a30d, hair: 0x1e1b4b }
+      { pos: [-5.5,-2.5], type: "customer", name: "硬核干饭大叔", personality: "brawler", hp: 62, shirt: 0x059669, hair: 0x111827 },
+      { pos: [5.8,-2.2],  type: "waiter",   name: "托盘服务员",   personality: "tray_fighter", hp: 68, shirt: 0xdc1c2e, tie: 0xfef08a, hair: 0x3f2305, hasTray: true },
+      { pos: [-6.2,3.8],  type: "customer", name: "尖叫大妈",     personality: "coward", hp: 42, shirt: 0xdb2777, hair: 0x451a03, ponytail: true },
+      { pos: [1.8,3.6],   type: "customer", name: "手机低头族",   personality: "coward", hp: 42, shirt: 0x4f46e5, hair: 0x1f2937 },
+      { pos: [7.2,4.2],   type: "customer", name: "壮汉拼桌哥",   personality: "brawler", hp: 66, shirt: 0xd97706, hair: 0x27272a },
+      { pos: [-3.5,9.2],  type: "waiter",   name: "铁盘传菜小哥", personality: "tray_fighter", hp: 68, shirt: 0xdc1c2e, tie: 0xffffff, hair: 0x111827, hasTray: true },
+      { pos: [4.2,9.5],   type: "customer", name: "暴躁拳击食客", personality: "brawler", hp: 65, shirt: 0x0284c7, hair: 0x3b2f2f },
+      { pos: [0.2,11.4],  type: "customer", name: "溜得快老哥",   personality: "coward", hp: 42, shirt: 0x65a30d, hair: 0x1e1b4b }
     ];
-    mainSpawns.forEach(s => spawnActor({ type: s.type, name: s.name, pos: new THREE.Vector3(s.pos[0], 0, s.pos[1]), hp: 42, speed: 4.4, shirt: s.shirt, tie: s.tie, hair: s.hair, hasTray: s.hasTray, ponytail: s.ponytail, isStage1Target: true, initialState: "idle" }));
+    mainSpawns.forEach(s => spawnActor({ type: s.type, name: s.name, personality: s.personality, pos: new THREE.Vector3(s.pos[0], 0, s.pos[1]), hp: s.hp, speed: s.personality === "coward" ? 4.5 : 4.2, shirt: s.shirt, tie: s.tie, hair: s.hair, hasTray: s.hasTray, ponytail: s.ponytail, isStage1Target: true, initialState: "idle" }));
 
     const hiddenSpawns = [
       { pos: [-11.5,10.6], name: "厕所差评老哥", shirt: 0x7c3aed, hair: 0x0f172a },
@@ -2799,7 +2886,7 @@ window.initWokWarriorGame = function initWokWarriorGame() {
 
     const boss = spawnActor({
       type: "boss_chef", name: "🔥 狂暴厨师长 · 铁锅宗师",
-      pos: new THREE.Vector3(0, 0, 36.5), scale: 1.55, hp: 420, speed: 4.3,
+      pos: new THREE.Vector3(0, 0, 36.5), scale: 1.55, hp: 1150, speed: 4.5,
       shirt: 0xfff7ed, pants: 0x1c1917, apron: 0x991b1b, chefJacket: true, scarfColor: 0xfacc15,
       chefHat: true, chefHatHeight: 0.72, hatGoldBand: true, mustache: true, angry: true,
       hasLadle: true, dualLadle: true, backPot: true, isBoss: true, initialState: "chase"
@@ -2828,7 +2915,7 @@ window.initWokWarriorGame = function initWokWarriorGame() {
 
     const boss = spawnActor({
       type: "boss_owner", name: "💸 黑心餐厅老板 · 资本之怒",
-      pos: new THREE.Vector3(0, 0, 36.5), scale: 1.48, hp: 480, speed: 4.5,
+      pos: new THREE.Vector3(0, 0, 36.5), scale: 1.48, hp: 1350, speed: 4.7,
       shirt: 0x9f1239, pants: 0x18181b, tie: 0xfacc15, goldChain: true, sunglasses: true,
       hair: 0x111111, angry: true, isBoss: true, initialState: "chase"
     });
@@ -2872,7 +2959,7 @@ window.initWokWarriorGame = function initWokWarriorGame() {
     const boss = spawnActor({
       type: "boss_mascot", name: "🐱 隐藏BOSS · 活体镇店吉祥物【福宝】",
       customMesh: mascotMesh, pos: new THREE.Vector3(6.4, 0, 22.0),
-      scale: 1.0, radiusBase: 1.15, hp: 720, speed: 4.9, isBoss: true, initialState: "chase"
+      scale: 1.0, radiusBase: 1.15, hp: 1800, speed: 5.0, isBoss: true, initialState: "chase"
     });
     G.activeBoss = boss;
     G.player.pos.set(0, 0, 32.0); G.player.yaw = Math.PI; G.player.rotY = Math.PI;
@@ -3130,38 +3217,89 @@ window.initWokWarriorGame = function initWokWarriorGame() {
     MS.mgTimer = Math.max(0, MS.mgTimer - dt);
     ui.desertTimer.textContent = `${MS.mgTimer.toFixed(1)}s`;
 
-    // 第一人称锅盖甩臂动画
+    // 第一人称锅盖甩臂与接盖动画
     G.player.throwAnim = Math.max(0, G.player.throwAnim - dt * 4.5);
     const th = Math.sin(G.player.throwAnim * Math.PI);
     fp.leftArm.position.set(-0.24 + th * 0.42, -0.22 + th * 0.14, -0.52 - th * 0.24);
-    fp.fpShieldPivot.visible = G.player.throwAnim < 0.25;
+    fp.fpShieldPivot.visible = !MS.desertLidActive; // 唯一锅盖飞出去期间左手是空的！
     fp.rightArm.position.set(0.32, -0.34, -0.56);
 
-    // 靶子弹起与左右摇摆
+    // 九宫格招财猫冒头 + 蓄力红光警戒 + 未及时打回就发射攻击！
     MS.desertTargets.forEach(t => {
-      if (t.hit) return;
-      t.group.position.y += (t.targetY - t.group.position.y) * Math.min(1, dt * 10);
-      t.group.position.x = t.baseX + Math.sin(G.time * 2.4 + t.phase) * t.swayAmp;
+      if (t.hit) {
+        // 被打回去退进窗洞！
+        t.group.position.z += (t.winPos.z - 1.8 - t.group.position.z) * Math.min(1, dt * 16);
+        t.group.rotation.x += 12 * dt;
+        return;
+      }
+      t.chargeElapsed += dt;
+      if (t.chargeElapsed < 0) return;
+
+      // 迅速探出窗格并开始颤抖蓄力！
+      t.group.position.z += (t.winPos.z + 0.35 - t.group.position.z) * Math.min(1, dt * 12);
+      const ratio = Math.min(1, t.chargeElapsed / t.chargeTime);
+      // 蓄力圆环逐渐由黄变红并收紧，提示玩家快敲它！
+      t.cat.chargeRing.scale.setScalar(1.35 - ratio * 0.65);
+      t.cat.chargeRing.material.color.setHex(ratio > 0.68 ? 0xff1e38 : 0xfacc15);
+      t.group.position.x = t.winPos.x + (Math.random() - 0.5) * ratio * 0.14;
+      t.group.position.y = t.winPos.y + (Math.random() - 0.5) * ratio * 0.14;
+
+      if (ratio >= 1 && !t.attacked) {
+        // 没及时打回去！招财猫发射光波攻击玩家！
+        t.attacked = true;
+        t.hit = true;
+        sfx.playRageAlarm(); triggerDamageFlash(); G.shake = 0.45;
+        G.player.hp = Math.max(1, G.player.hp - 12);
+        ui.hpText.textContent = `${Math.ceil(G.player.hp)} / ${G.player.maxHp}`;
+        ui.hpBar.style.width = `${(G.player.hp / G.player.maxHp) * 100}%`;
+        spawnParticles(t.winPos.clone().add(new THREE.Vector3(0, 0, 0.8)), 0xff1e38, 16, 8, 0.2, 8);
+        spawnFloatText(t.winPos, "⚡ 招财猫蓄力反击 -12 HP!", "#ff4d6d", 19);
+        updateDesertUI();
+      }
     });
 
-    // 飞出的大锅盖动画与击碎检测
-    for (let i = MS.desertLids.length - 1; i >= 0; i--) {
-      const l = MS.desertLids[i];
-      l.t += dt * 4.6;
-      l.mesh.position.lerpVectors(l.start, l.dest, Math.min(1, l.t));
-      l.mesh.rotation.y += 28 * dt;
-      if (l.t >= 1) {
-        scene.remove(l.mesh); MS.desertLids.splice(i, 1);
-        sfx.playBlock(true); G.shake = 0.22;
-        spawnParticles(l.dest, 0xfacc15, 16, 7.5, 0.2, 14);
-        spawnFloatText(l.dest, "💥 铛！正中靶心！", "#ffe066", 19);
-        scene.remove(l.targetObj.group);
+    // 唯一锅盖的【飞出击打(0.22s) -> 飞回手里(0.24s)】往返循环！
+    const lid = MS.desertLidActive;
+    if (lid) {
+      lid.mesh.rotation.y += 30 * dt;
+      if (lid.phase === "out") {
+        lid.t += dt / 0.22;
+        lid.mesh.position.lerpVectors(lid.start, lid.dest, Math.min(1, lid.t));
+        if (lid.t >= 1) {
+          // 命中窗格招财猫！
+          lid.phase = "return";
+          lid.t = 0;
+          const tObj = lid.targetObj;
+          if (!tObj.hit) {
+            tObj.hit = true;
+            tObj.cat.faceMat.map = MASCOT_TEX.ko; tObj.cat.faceMat.needsUpdate = true;
+            tObj.cat.chargeRing.visible = false;
+            sfx.playBlock(true); G.shake = 0.22;
+            spawnParticles(lid.dest, 0xfacc15, 16, 7.5, 0.2, 14);
+            spawnFloatText(lid.dest, "🫕 铛！打回窗格！", "#ffe066", 19);
+            updateDesertUI();
+          }
+        }
+      } else {
+        // 锅盖画弧线飞回左手！
+        lid.t += dt / 0.24;
+        const p = Math.min(1, lid.t);
+        lid.mesh.position.lerpVectors(lid.dest, lid.start, p);
+        lid.mesh.position.x -= Math.sin(p * Math.PI) * 1.1; // 帅气回旋弧度
+        if (p >= 1) {
+          scene.remove(lid.mesh);
+          MS.desertLidActive = null;
+          MS.desertLids = [];
+          fp.fpShieldPivot.visible = true;
+          sfx.tone(720, 0.06, "triangle", 0.12, 960);
+          updateDesertUI();
+        }
       }
     }
 
-    // 检查当前轮是否清空
-    const allHit = MS.desertTargets.length > 0 && MS.desertTargets.every(t => t.hit) && MS.desertLids.length === 0;
-    if (allHit) {
+    // 检查本轮所有招财猫是否已解决且锅盖已回到手里
+    const allDone = MS.desertTargets.length > 0 && MS.desertTargets.every(t => t.hit) && !MS.desertLidActive;
+    if (allDone) {
       if (MS.desertRound < MS.desertMaxRounds) {
         MS.desertRound++;
         spawnDesertWave(MS.desertRound === 3 ? 3 : 2, false);
@@ -3180,11 +3318,11 @@ window.initWokWarriorGame = function initWokWarriorGame() {
     P.throwCd = Math.max(0, P.throwCd - dt); P.slowTimer = Math.max(0, P.slowTimer - dt);
     P.comboResetTimer = Math.max(0, P.comboResetTimer - dt); if (P.comboResetTimer <= 0) P.attackCombo = 0;
 
-    // 单摇杆同时控制转向与移动
+    // 单摇杆同时控制转向与移动（灵敏度提升，轻拨即丝滑转向！）
     const rawStick = getRawStick();
     if (G.cameraMode !== "top") {
-      if (Math.abs(rawStick.sx) > 0.08) { P.yaw -= rawStick.sx * 2.85 * dt; P.lockedTarget = null; }
-      if (input.keys["q"]) P.yaw += 2.6 * dt; if (input.keys["e"]) P.yaw -= 2.6 * dt;
+      if (Math.abs(rawStick.sx) > 0.04) { P.yaw -= rawStick.sx * 3.65 * dt; P.lockedTarget = null; }
+      if (input.keys["q"]) P.yaw += 3.2 * dt; if (input.keys["e"]) P.yaw -= 3.2 * dt;
     }
 
     if (P.dashCd > 0) { ui.cdDash.classList.add("active"); ui.cdDash.textContent = P.dashCd.toFixed(1); } else ui.cdDash.classList.remove("active");
@@ -3327,14 +3465,63 @@ window.initWokWarriorGame = function initWokWarriorGame() {
       let moved = false;
 
       if (e.type === "customer" || e.type === "waiter") {
-        if (e.state === "flee") {
+        if (e.state === "fight") {
+          // 勇敢暴躁顾客扑击 / 托盘服务员格挡拍脸！
+          e.rotY = Math.atan2(dirToP.x, dirToP.z);
+          e.meleeCd = Math.max(0, e.meleeCd - dt);
+          e.meleeAnim = Math.max(0, e.meleeAnim - dt * 3.2);
+
+          if (dist > 1.85) {
+            e.pos.addScaledVector(dirToP, e.speed * dt); moved = true;
+            if (e.type === "waiter" && !e.trayBroken) {
+              // 服务员举起不锈钢大托盘前推防御奔跑！
+              e.mesh.leftArm.shoulderPivot.rotation.set(-1.35, 0.42, 0.1);
+              e.mesh.leftArm.elbowPivot.rotation.x = -0.65;
+              e.mesh.rightArm.shoulderPivot.rotation.set(Math.sin(e.animPhase) * 0.5, 0, -0.15);
+            } else {
+              // 勇敢顾客挥拳狂奔扑来！
+              e.mesh.leftArm.shoulderPivot.rotation.set(-1.1 + Math.sin(e.animPhase) * 0.6, 0, 0.2);
+              e.mesh.rightArm.shoulderPivot.rotation.set(-1.1 - Math.sin(e.animPhase) * 0.6, 0, -0.2);
+            }
+          } else {
+            // 贴脸发起攻击动画！
+            if (e.meleeCd <= 0) {
+              e.meleeCd = e.type === "waiter" ? 1.35 : 1.15;
+              e.meleeAnim = 1.0;
+              sfx.playSlash(1);
+              if (e.type === "waiter" && !e.trayBroken) {
+                spawnFloatText(e.pos.clone().add(new THREE.Vector3(0, 2.25, 0)), "🍽️ 吃我铁托盘!", "#fde047", 14);
+                damagePlayer(10, e.pos, { reflectable: false });
+              } else {
+                spawnFloatText(e.pos.clone().add(new THREE.Vector3(0, 2.25, 0)), "👊 跟厨子拼了!", "#fb7185", 14);
+                damagePlayer(9, e.pos, { reflectable: false });
+              }
+            }
+          }
+          if (e.meleeAnim > 0) {
+            const swingA = Math.sin(e.meleeAnim * Math.PI);
+            if (e.type === "waiter" && !e.trayBroken) {
+              e.mesh.leftArm.shoulderPivot.rotation.set(-1.4 - swingA * 0.8, 0.3 - swingA * 0.9, 0.2);
+            } else {
+              e.mesh.rightArm.shoulderPivot.rotation.set(-1.6 - swingA * 0.9, 0, -0.15);
+              e.mesh.leftArm.shoulderPivot.rotation.set(-1.1 + swingA * 0.5, 0, 0.15);
+            }
+          }
+        } else if (e.state === "flee") {
+          // 胆小顾客沿墙切线自然绕跑，不再傻傻挤死在墙角鬼畜！
           const away = dirToP.clone().negate();
-          if (Math.abs(e.pos.x) > 10.5) away.x -= Math.sign(e.pos.x) * 1.2;
-          if (Math.abs(e.pos.z) > 12.2) away.z -= Math.sign(e.pos.z) * 1.2;
+          if (e.pos.x < world.bounds.minX + 2.2) away.x += 1.4;
+          if (e.pos.x > world.bounds.maxX - 2.2) away.x -= 1.4;
+          if (e.pos.z < world.bounds.minZ + 2.2) away.z += 1.4;
+          if (e.pos.z > world.bounds.maxZ - 2.2) away.z -= 1.4;
+          if (away.lengthSq() < 0.05) away.set(Math.cos(e.animPhase), 0, Math.sin(e.animPhase));
           away.normalize(); e.pos.addScaledVector(away, e.speed * dt); e.rotY = Math.atan2(away.x, away.z); moved = true;
-          e.mesh.leftArm.shoulderPivot.rotation.set(-2.6 + Math.sin(e.animPhase) * 0.32, 0, 0.35);
-          e.mesh.rightArm.shoulderPivot.rotation.set(-2.6 - Math.sin(e.animPhase) * 0.32, 0, -0.35);
-        } else if (e.state === "taunt" && dist > 1.8) { e.pos.addScaledVector(dirToP, e.speed * 0.65 * dt); e.rotY = Math.atan2(dirToP.x, dirToP.z); moved = true; }
+          e.mesh.leftArm.shoulderPivot.rotation.set(-2.6 + Math.sin(e.animPhase) * 0.35, 0, 0.35);
+          e.mesh.rightArm.shoulderPivot.rotation.set(-2.6 - Math.sin(e.animPhase) * 0.35, 0, -0.35);
+        } else if (e.state === "idle") {
+          // 待机生动小动作（微微呼吸抖动）
+          e.mesh.bodyPivot.position.y = Math.sin(G.time * 3 + e.animPhase) * 0.03;
+        }
       } else if (e.type === "hidden") {
         if (dist < 6.0) { const away = dirToP.clone().negate(); e.pos.addScaledVector(away, e.speed * 0.9 * dt); e.rotY = Math.atan2(away.x, away.z); moved = true; e.mesh.leftArm.shoulderPivot.rotation.set(-2.5, 0, 0.3); e.mesh.rightArm.shoulderPivot.rotation.set(-2.5, 0, -0.3); }
         else e.mesh.bodyPivot.rotation.z = Math.sin(G.time * 22) * 0.08;
@@ -3363,6 +3550,35 @@ window.initWokWarriorGame = function initWokWarriorGame() {
         e.mesh.rightLeg.hip.rotation.x = -sw * 0.65; e.mesh.rightLeg.knee.rotation.x = Math.max(0, cs) * 0.7;
         e.mesh.bodyPivot.position.y = Math.abs(sw) * 0.08;
       } else { e.mesh.leftLeg.hip.rotation.x *= 0.8; e.mesh.rightLeg.hip.rotation.x *= 0.8; }
+    }
+
+    // 彻底消除 NPC 相互挤压重叠鬼畜：每帧执行敌人间 & 敌我柔和碰撞分离！
+    if (isCombatState()) {
+      const active = G.enemies.filter(e => e.state !== "dead_fly" && e.state !== "dead_lie" && e.mesh.root.visible);
+      for (let i = 0; i < active.length; i++) {
+        for (let j = i + 1; j < active.length; j++) {
+          const a = active[i], b = active[j];
+          let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
+          let dist = Math.hypot(dx, dz);
+          const minDist = (a.radius + b.radius) * 1.35;
+          if (dist < minDist) {
+            if (dist < 0.001) { dx = Math.cos(i + 1); dz = Math.sin(j + 1); dist = 1; }
+            const push = (minDist - dist) * 0.5;
+            const nx = dx / dist, nz = dz / dist;
+            if (!a.isBoss) { a.pos.x -= nx * push; a.pos.z -= nz * push; clampToBounds(a.pos); a.mesh.root.position.copy(a.pos); }
+            if (!b.isBoss) { b.pos.x += nx * push; b.pos.z += nz * push; clampToBounds(b.pos); b.mesh.root.position.copy(b.pos); }
+          }
+        }
+        // 避免敌人贴进玩家模型里鬼畜穿模
+        const e = active[i];
+        const pdx = e.pos.x - P.pos.x, pdz = e.pos.z - P.pos.z, pDist = Math.hypot(pdx, pdz);
+        const minP = e.radius + 0.62;
+        if (pDist < minP && pDist > 0.001) {
+          const pushP = minP - pDist;
+          e.pos.x += (pdx / pDist) * pushP; e.pos.z += (pdz / pDist) * pushP;
+          clampToBounds(e.pos); e.mesh.root.position.copy(e.pos);
+        }
+      }
     }
   }
 
