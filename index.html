@@ -1,0 +1,3762 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>幸福大排档：匠心小炒（？）</title>
+<style>
+  :root {
+    --panel-dark: rgba(14, 16, 26, 0.84);
+    --gold: #ffd43b;
+  }
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden;
+    background: radial-gradient(circle at center, #20192b 0%, #08090e 100%);
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none;
+  }
+  #game-shell {
+    position: relative;
+    width: 100vw; height: 100dvh;
+    max-width: 480px; max-height: 920px;
+    aspect-ratio: 9 / 16;
+    background: #14121d;
+    overflow: hidden;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.82), 0 0 0 2px rgba(255,255,255,0.09);
+    border-radius: 18px;
+  }
+  @media (max-width: 520px), (max-aspect-ratio: 10/16) {
+    #game-shell { max-width: 100vw; max-height: 100dvh; border-radius: 0; box-shadow: none; aspect-ratio: auto; }
+  }
+  #canvas-container { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #canvas-container canvas { display: block; width: 100% !important; height: 100% !important; }
+
+  #fx-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 15; overflow: hidden; }
+  #damage-flash {
+    position: absolute; inset: 0;
+    background: radial-gradient(circle, transparent 42%, rgba(255, 20, 40, 0.78) 100%);
+    opacity: 0; transition: opacity 0.14s ease-out;
+  }
+  #rage-vignette {
+    position: absolute; inset: 0;
+    background: radial-gradient(circle, transparent 54%, rgba(255, 32, 0, 0.34) 100%);
+    opacity: 0; transition: opacity 0.4s;
+  }
+  #police-strobe { position: absolute; inset: 0; opacity: 0; mix-blend-mode: screen; }
+  #police-strobe.active { animation: policeFlash 0.55s infinite; opacity: 0.28; }
+  @keyframes policeFlash {
+    0%, 49% { background: linear-gradient(90deg, rgba(255,20,40,0.65), transparent 60%); }
+    50%, 100% { background: linear-gradient(270deg, rgba(20,120,255,0.65), transparent 60%); }
+  }
+
+  /* 第一人称准星 */
+  #fps-crosshair {
+    position: absolute; left: 50%; top: 46%;
+    transform: translate(-50%, -50%);
+    width: 24px; height: 24px;
+    pointer-events: none; z-index: 22;
+    opacity: 0; transition: opacity 0.2s;
+  }
+  #fps-crosshair.show { opacity: 0.85; }
+  #fps-crosshair::before, #fps-crosshair::after {
+    content: ""; position: absolute; background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 0 4px rgba(0,0,0,0.8);
+  }
+  #fps-crosshair::before { left: 11px; top: 3px; width: 2px; height: 18px; }
+  #fps-crosshair::after { top: 11px; left: 3px; height: 2px; width: 18px; }
+  #fps-crosshair .dot {
+    position: absolute; left: 9px; top: 9px; width: 6px; height: 6px;
+    border-radius: 50%; background: #ff4d6d; box-shadow: 0 0 6px #ff4d6d;
+  }
+
+  /* 顶部快捷栏 */
+  #top-bar {
+    position: absolute; top: env(safe-area-inset-top, 10px); left: 10px; right: 10px;
+    z-index: 40; display: flex; justify-content: space-between; align-items: center;
+    pointer-events: none; gap: 6px;
+  }
+  .top-pill {
+    pointer-events: auto;
+    background: rgba(10, 12, 20, 0.68);
+    backdrop-filter: blur(8px);
+    color: #fff; border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 999px; padding: 6px 12px;
+    font-size: 12px; font-weight: 800;
+    display: flex; align-items: center; gap: 5px;
+    cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  }
+  .top-pill:active { transform: scale(0.94); }
+  #btn-cam { border-color: rgba(255, 212, 59, 0.55); color: #ffe066; display: none; }
+
+  .screen {
+    position: absolute; inset: 0; z-index: 30;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 20px; transition: opacity 0.35s ease;
+  }
+  .screen.hidden { opacity: 0; pointer-events: none; display: none !important; }
+
+  /* 温馨标题页 */
+  #title-screen {
+    background: linear-gradient(180deg, rgba(255,241,212,0.82) 0%, rgba(255,212,150,0.88) 58%, rgba(226,120,52,0.92) 100%);
+    color: #5c2a0d; text-align: center;
+  }
+  .title-badge {
+    background: #fff; color: #e66100; padding: 6px 14px; border-radius: 999px;
+    font-size: 12px; font-weight: 800; box-shadow: 0 4px 12px rgba(180,80,0,0.16);
+    margin-bottom: 12px; letter-spacing: 1px;
+  }
+  .title-main {
+    font-size: 34px; font-weight: 900; line-height: 1.18; margin: 0 0 8px;
+    color: #6b2400; text-shadow: 0 3px 0 #fff4d8, 0 6px 14px rgba(130,50,0,0.2);
+  }
+  .title-sub { font-size: 14px; color: #8c3c11; margin: 0 0 20px; font-weight: 600; line-height: 1.5; }
+  .title-card {
+    background: rgba(255,255,255,0.88); border: 2px solid #ffd28c; border-radius: 18px;
+    padding: 14px 16px; width: 92%; margin-bottom: 20px; text-align: left;
+    font-size: 13px; line-height: 1.65; color: #5f3112;
+    box-shadow: 0 10px 28px rgba(145,65,10,0.15);
+  }
+  .btn-cozy {
+    background: linear-gradient(180deg, #ff9d3b 0%, #f05a17 100%);
+    color: #fff; border: 3px solid #fff7e6; border-radius: 999px;
+    padding: 15px 44px; font-size: 20px; font-weight: 900; letter-spacing: 2px;
+    cursor: pointer; box-shadow: 0 8px 0 #b83b07, 0 14px 26px rgba(180,50,0,0.35);
+    transition: transform 0.1s;
+  }
+  .btn-cozy:active { transform: translateY(4px); box-shadow: 0 4px 0 #b83b07; }
+  .pc-hint {
+    margin-top: 14px; font-size: 11px; color: rgba(90,38,12,0.85);
+    background: rgba(255,255,255,0.58); padding: 7px 12px; border-radius: 10px; line-height: 1.5;
+  }
+
+  /* 炒菜 HUD */
+  #cooking-hud {
+    position: absolute; inset: 0; z-index: 25; pointer-events: none;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 50px 14px 20px;
+  }
+  #cooking-hud.hidden { display: none; }
+  .cook-order-card {
+    background: rgba(255,249,235,0.94); border: 3px solid #ffad42; border-radius: 16px;
+    padding: 10px 14px; color: #5c2808; box-shadow: 0 8px 20px rgba(0,0,0,0.22);
+  }
+  .cook-order-card.vinegar-mode {
+    background: rgba(34,14,48,0.92); border-color: #d946ef; color: #fef0ff;
+    box-shadow: 0 0 24px rgba(217,70,239,0.45);
+  }
+  .cook-order-top { display: flex; justify-content: space-between; align-items: center; font-weight: 900; font-size: 15px; margin-bottom: 6px; }
+  .cook-patience { font-size: 12px; background: #ffe0b2; color: #b44200; padding: 3px 8px; border-radius: 8px; }
+  .vinegar-mode .cook-patience { background: #ef4444; color: #fff; }
+  .meter-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; font-weight: 800; }
+  .meter-track {
+    position: relative; flex: 1; height: 15px; background: rgba(0,0,0,0.14);
+    border-radius: 999px; overflow: hidden; border: 1.5px solid rgba(0,0,0,0.15);
+  }
+  .vinegar-mode .meter-track { background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.25); }
+  .heat-sweet-zone {
+    position: absolute; left: 42%; width: 34%; top: 0; bottom: 0;
+    background: rgba(46,204,113,0.45); border-left: 2px solid #27ae60; border-right: 2px solid #27ae60;
+  }
+  #heat-bar {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 30%;
+    background: linear-gradient(90deg, #ffb703, #fb5607, #ff002b);
+    border-radius: 999px; transition: width 0.05s linear;
+  }
+  #cook-progress-bar {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #52b788, #2dc653);
+    border-radius: 999px; transition: width 0.08s;
+  }
+  .vinegar-mode #cook-progress-bar { background: linear-gradient(90deg, #a855f7, #ec4899, #facc15); }
+  .cook-tip-bubble {
+    align-self: center; background: rgba(255,255,255,0.92); color: #552200;
+    font-weight: 800; font-size: 13px; padding: 7px 14px; border-radius: 999px;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.22); margin-bottom: 8px; text-align: center;
+  }
+  .cook-controls { pointer-events: auto; display: flex; flex-direction: column; gap: 10px; }
+  .cook-btn-row { display: flex; gap: 10px; }
+  .cook-btn {
+    flex: 1; border: 3px solid #fff; border-radius: 18px; padding: 14px 10px;
+    font-size: 17px; font-weight: 900; color: #fff; cursor: pointer;
+    box-shadow: 0 6px 0 rgba(0,0,0,0.28), 0 10px 20px rgba(0,0,0,0.25);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  .cook-btn span { font-size: 11px; opacity: 0.92; font-weight: 700; }
+  .cook-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,0.28); }
+  #btn-toss { background: linear-gradient(180deg, #ff9f1c, #e76f51); }
+  #btn-heat { background: linear-gradient(180deg, #ff595e, #c1121f); }
+  #btn-vinegar { background: linear-gradient(180deg, #9333ea, #581c87); display: none; }
+  #btn-serve {
+    background: linear-gradient(180deg, #2ec4b6, #0a9396);
+    padding: 14px; font-size: 19px; display: none;
+    animation: pulseGlow 0.9s infinite alternate;
+  }
+  @keyframes pulseGlow {
+    from { transform: scale(1); box-shadow: 0 0 12px rgba(46,196,182,0.5); }
+    to { transform: scale(1.03); box-shadow: 0 0 28px rgba(255,212,59,0.9); }
+  }
+
+  /* 对话框与横幅 */
+  #dialogue-box {
+    position: absolute; left: 12px; right: 12px; bottom: 24px; z-index: 45;
+    background: rgba(15,12,22,0.94); border: 3px solid #ff3b3b; border-radius: 18px;
+    padding: 14px 16px; color: #fff; box-shadow: 0 14px 38px rgba(0,0,0,0.68);
+    display: none;
+  }
+  #dialogue-box.show { display: block; animation: popIn 0.2s cubic-bezier(0.2, 1.3, 0.4, 1); }
+  @keyframes popIn { from { transform: scale(0.86) translateY(16px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
+  .dlg-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  #dlg-speaker { font-size: 15px; font-weight: 900; color: #ffdf5e; display: flex; align-items: center; gap: 6px; }
+  #dlg-mood { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #ff1e38; color: #fff; font-weight: 800; }
+  #dlg-text { font-size: 15px; line-height: 1.52; font-weight: 600; margin-bottom: 12px; min-height: 44px; }
+  #dlg-btn {
+    width: 100%; border: none; border-radius: 12px; padding: 11px 14px;
+    font-size: 15px; font-weight: 900; color: #fff;
+    background: linear-gradient(90deg, #ff2a4b, #ff7b00); cursor: pointer;
+    box-shadow: 0 4px 14px rgba(255,42,75,0.45);
+  }
+  #dlg-btn:active { transform: scale(0.97); }
+
+  #stage-banner {
+    position: absolute; top: 24%; left: 0; right: 0; z-index: 42;
+    text-align: center; pointer-events: none; opacity: 0;
+    transform: scale(1.22); transition: all 0.28s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+  }
+  #stage-banner.show { opacity: 1; transform: scale(1); }
+  .banner-inner {
+    background: linear-gradient(90deg, transparent, rgba(175,10,28,0.93) 14%, rgba(175,10,28,0.93) 86%, transparent);
+    border-top: 3px solid #ffd43b; border-bottom: 3px solid #ffd43b;
+    padding: 13px 20px; color: #fff; text-shadow: 0 3px 8px rgba(0,0,0,0.75);
+  }
+  #banner-kicker { font-size: 12px; font-weight: 900; letter-spacing: 3px; color: #ffd43b; margin-bottom: 3px; }
+  #banner-title { font-size: 25px; font-weight: 900; line-height: 1.15; }
+  #banner-sub { font-size: 13px; opacity: 0.94; margin-top: 4px; }
+
+  /* 战斗 HUD */
+  #combat-hud { position: absolute; inset: 0; z-index: 26; pointer-events: none; display: none; }
+  #combat-hud.active { display: block; }
+  .hud-status-wrap { position: absolute; top: 48px; left: 10px; right: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .player-stats {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--panel-dark); border: 1.5px solid rgba(255,255,255,0.18);
+    border-radius: 12px; padding: 6px 10px;
+  }
+  .hp-wrap { flex: 1; }
+  .hp-label { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; color: #fff; margin-bottom: 3px; }
+  .hp-track { height: 10px; background: rgba(255,255,255,0.16); border-radius: 999px; overflow: hidden; }
+  #player-hp-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #ff4d6d, #ff9e00); transition: width 0.15s; }
+  .stage-chip {
+    background: rgba(255,212,59,0.18); border: 1px solid rgba(255,212,59,0.55);
+    color: #ffd43b; font-size: 11px; font-weight: 900; padding: 4px 8px; border-radius: 8px; white-space: nowrap;
+  }
+  #objective-bar {
+    background: rgba(14,16,26,0.82); border-left: 4px solid #ff9f1c; border-radius: 8px;
+    padding: 6px 10px; color: #f8fafc; font-size: 12px; font-weight: 700;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  #secret-badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,0.14); color: #e2e8f0; white-space: nowrap; }
+  #secret-badge.unlocked { background: linear-gradient(90deg, #f59e0b, #ef4444); color: #fff; box-shadow: 0 0 12px rgba(245,158,11,0.75); }
+
+  #boss-hp-panel {
+    display: none; background: rgba(26,8,14,0.9); border: 2px solid #ff2a4b;
+    border-radius: 12px; padding: 7px 10px; box-shadow: 0 6px 20px rgba(255,30,60,0.35);
+  }
+  #boss-hp-panel.show { display: block; }
+  .boss-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 900; color: #ffd43b; margin-bottom: 4px; }
+  .boss-track { height: 12px; background: rgba(255,255,255,0.14); border-radius: 999px; overflow: hidden; }
+  #boss-hp-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #ff0044, #ff6b00, #ffd43b); transition: width 0.12s; }
+
+  #combo-box { position: absolute; right: 14px; top: 175px; text-align: right; opacity: 0; transition: opacity 0.2s; }
+  #combo-box.show { opacity: 1; }
+  #combo-num { font-size: 34px; font-weight: 900; font-style: italic; color: #ffd43b; text-shadow: 0 3px 0 #b42318, 0 6px 14px rgba(0,0,0,0.7); line-height: 1; }
+  #combo-txt { font-size: 11px; font-weight: 900; color: #fff; letter-spacing: 1px; }
+
+  #radar-arrow {
+    position: absolute; top: 158px; left: 50%; transform: translateX(-50%);
+    background: rgba(10,12,20,0.75); border: 1px solid rgba(255,212,59,0.65);
+    color: #ffd43b; padding: 4px 11px; border-radius: 999px;
+    font-size: 11px; font-weight: 800; display: none; white-space: nowrap;
+  }
+  #radar-arrow.show { display: block; }
+
+  #look-hint {
+    position: absolute; bottom: 205px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.52); color: rgba(255,255,255,0.88);
+    padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    opacity: 0; transition: opacity 0.3s; white-space: nowrap;
+  }
+  #look-hint.show { opacity: 1; }
+
+  /* 虚拟摇杆 + 划屏转向热区 + 动作键 */
+  #look-zone {
+    position: absolute; inset: 0; z-index: 20; pointer-events: auto;
+  }
+  #controls-layer { position: absolute; left: 0; right: 0; bottom: 0; height: 220px; pointer-events: none; z-index: 28; }
+  #joystick-zone {
+    position: absolute; left: 16px; bottom: 24px; width: 136px; height: 136px;
+    pointer-events: auto; display: flex; align-items: center; justify-content: center;
+  }
+  #joystick-base {
+    width: 116px; height: 116px; border-radius: 50%;
+    background: rgba(15,18,28,0.45); border: 2.5px solid rgba(255,255,255,0.55);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.38); position: relative; backdrop-filter: blur(4px);
+  }
+  #joystick-knob {
+    width: 52px; height: 52px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fff, #ff9f1c);
+    border: 2px solid rgba(255,255,255,0.9); box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  }
+
+  #action-pad { position: absolute; right: 14px; bottom: 22px; width: 192px; height: 176px; pointer-events: none; }
+  .act-btn {
+    pointer-events: auto; position: absolute; border-radius: 50%;
+    border: 2.5px solid rgba(255,255,255,0.88); color: #fff; font-weight: 900;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; box-shadow: 0 6px 16px rgba(0,0,0,0.48);
+    transition: transform 0.08s, filter 0.1s; overflow: hidden;
+  }
+  .act-btn:active, .act-btn.pressed { transform: scale(0.91); filter: brightness(1.18); }
+  .act-btn.locked { opacity: 0.42; pointer-events: none; filter: grayscale(0.85) brightness(0.75); }
+  .act-btn .ico { font-size: 22px; line-height: 1; }
+  .act-btn .lbl { font-size: 10px; margin-top: 2px; line-height: 1; }
+  .act-btn .cd-mask {
+    position: absolute; inset: 0; background: rgba(0,0,0,0.68);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 900; color: #fff; opacity: 0; pointer-events: none;
+  }
+  .act-btn .cd-mask.active { opacity: 1; }
+
+  #btn-attack { right: 4px; bottom: 4px; width: 82px; height: 82px; background: radial-gradient(circle at 30% 30%, #ff7b00, #d90429); }
+  #btn-dash { right: 96px; bottom: 6px; width: 60px; height: 60px; background: radial-gradient(circle at 30% 30%, #38bdf8, #0369a1); }
+  #btn-block { right: 92px; bottom: 78px; width: 66px; height: 66px; background: radial-gradient(circle at 30% 30%, #facc15, #b45309); }
+  #btn-throw { right: 12px; bottom: 98px; width: 68px; height: 68px; background: radial-gradient(circle at 30% 30%, #60a5fa, #1d4ed8); }
+
+  #floating-texts { position: absolute; inset: 0; pointer-events: none; z-index: 35; overflow: hidden; }
+  .float-msg {
+    position: absolute; font-weight: 900; white-space: nowrap;
+    text-shadow: 0 2px 0 #000, 0 0 8px rgba(0,0,0,0.85);
+    animation: floatUp 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    transform: translate(-50%, -50%);
+  }
+  @keyframes floatUp {
+    0% { opacity: 0; transform: translate(-50%, -20%) scale(0.6); }
+    18% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+    100% { opacity: 0; transform: translate(-50%, -150%) scale(0.95); }
+  }
+  .salary-toast {
+    position: absolute; left: 50%; top: 34%; transform: translateX(-50%);
+    background: linear-gradient(135deg, #fff1f2, #ffe4e6); border: 3px solid #e11d48;
+    color: #9f1239; padding: 10px 16px; border-radius: 14px; font-weight: 900; font-size: 14px;
+    box-shadow: 0 10px 28px rgba(225,29,72,0.45); white-space: nowrap;
+    animation: salaryPop 1.3s ease forwards;
+  }
+  @keyframes salaryPop {
+    0% { opacity: 0; transform: translate(-50%, 20px) scale(0.7) rotate(-4deg); }
+    15% { opacity: 1; transform: translate(-50%, 0) scale(1.06) rotate(2deg); }
+    80% { opacity: 1; transform: translate(-50%, -18px) scale(1) rotate(-1deg); }
+    100% { opacity: 0; transform: translate(-50%, -44px) scale(0.9); }
+  }
+
+  /* 结算页 */
+  #result-screen { background: rgba(10,10,18,0.92); backdrop-filter: blur(8px); color: #fff; text-align: center; z-index: 50; }
+  .res-card {
+    width: 94%; background: linear-gradient(180deg, #1f1b2e 0%, #14121f 100%);
+    border: 2px solid #ffd43b; border-radius: 22px; padding: 20px 18px;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.7);
+  }
+  #res-badge { display: inline-block; padding: 4px 12px; border-radius: 999px; background: #ff2a4b; color: #fff; font-size: 12px; font-weight: 900; margin-bottom: 8px; }
+  #res-title { font-size: 25px; font-weight: 900; color: #ffd43b; margin: 0 0 8px; }
+  #res-desc { font-size: 13px; line-height: 1.6; color: #e2e8f0; margin: 0 0 14px; }
+  .res-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+  .stat-item { background: rgba(255,255,255,0.06); border-radius: 10px; padding: 8px; }
+  .stat-val { font-size: 18px; font-weight: 900; color: #38bdf8; }
+  .stat-lbl { font-size: 11px; color: #94a3b8; }
+  .res-btn-col { display: flex; flex-direction: column; gap: 9px; }
+  .btn-res { border: none; border-radius: 12px; padding: 12px; font-size: 15px; font-weight: 900; cursor: pointer; color: #fff; }
+  .btn-res.primary { background: linear-gradient(90deg, #ff7b00, #ff2a4b); }
+  .btn-res.secret { background: linear-gradient(90deg, #9333ea, #ec4899); }
+  .btn-res.ghost { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22); }
+
+  #loading-screen { background: #14121d; color: #ffd43b; z-index: 60; font-weight: 800; text-align: center; gap: 10px; }
+  .spinner { width: 38px; height: 38px; border: 4px solid rgba(255,212,59,0.25); border-top-color: #ffd43b; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="game-shell">
+  <div id="canvas-container"></div>
+  <div id="look-zone"></div>
+
+  <div id="fx-overlay">
+    <div id="damage-flash"></div>
+    <div id="rage-vignette"></div>
+    <div id="police-strobe"></div>
+  </div>
+  <div id="fps-crosshair"><div class="dot"></div></div>
+
+  <div id="top-bar">
+    <div class="top-pill" id="btn-mute">🔊 音效: 开</div>
+    <div class="top-pill" id="btn-cam">🎥 第一人称</div>
+  </div>
+
+  <div class="screen" id="loading-screen">
+    <div class="spinner"></div>
+    <div id="loading-text">正在雕琢精致 3D 后厨与角色模型...</div>
+  </div>
+
+  <div class="screen hidden" id="title-screen">
+    <div class="title-badge">🍳 精致 3D 竖屏美食模拟 · 多视角版</div>
+    <h1 class="title-main">幸福大排档<br>匠心小炒</h1>
+    <p class="title-sub">第一人称亲手掌勺，颠出最滚烫的烟火气<br>让每一位顾客都露出满意的微笑吧~</p>
+    <div class="title-card">
+      <div>👨‍🍳 <b>今日岗位</b>：后厨一号大锅主厨</div>
+      <div>🔥 <b>工作内容</b>：第一人称颠锅翻炒、精准控火、完美出锅</div>
+      <div>⭐ <b>本店宗旨</b>：顾客就是上帝，绝对不能抄家伙出门追砍（大概）</div>
+    </div>
+    <button class="btn-cozy" id="btn-start">开始掌勺</button>
+    <div class="pc-hint">
+      📱 手机：左摇杆移动 · 划屏转视角 · 右键出招<br>
+      💻 电脑：WASD 移动 · 拖屏/Q/E 转向 · J 斩 · K 盾 · L 飞盖 · Space 翻滚 · V 切视角
+    </div>
+  </div>
+
+  <div id="cooking-hud" class="hidden">
+    <div class="cook-order-card" id="cook-card">
+      <div class="cook-order-top">
+        <span id="cook-dish-name">🍚 第1单：黄金蛋炒饭</span>
+        <span class="cook-patience" id="cook-timer-pill">😊 顾客满怀期待</span>
+      </div>
+      <div class="meter-row">
+        <span>🔥 火候</span>
+        <div class="meter-track">
+          <div class="heat-sweet-zone"></div>
+          <div id="heat-bar"></div>
+        </div>
+      </div>
+      <div class="meter-row">
+        <span id="cook-prog-label">🍳 熟度</span>
+        <div class="meter-track"><div id="cook-progress-bar"></div></div>
+        <span id="cook-prog-pct" style="min-width:34px;text-align:right;">0%</span>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <div class="cook-tip-bubble" id="cook-tip">按住【猛火】保持绿色火候，连点【颠锅】炒香出锅！</div>
+      <div class="cook-controls">
+        <button class="cook-btn" id="btn-serve">✨ 完美出锅！<span>装盘递给顾客</span></button>
+        <div class="cook-btn-row">
+          <button class="cook-btn" id="btn-toss">🍳 疯狂颠锅<span>点击/空格翻炒</span></button>
+          <button class="cook-btn" id="btn-vinegar">🍶 狂倒陈醋<span>灵魂西湖醋</span></button>
+          <button class="cook-btn" id="btn-heat">🔥 猛火加热<span>按住提升火候</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="combat-hud">
+    <div class="hud-status-wrap">
+      <div class="player-stats">
+        <div class="hp-wrap">
+          <div class="hp-label"><span>👨‍🍳 狂暴大厨</span><span id="hp-text">100 / 100</span></div>
+          <div class="hp-track"><div id="player-hp-bar"></div></div>
+        </div>
+        <div class="stage-chip" id="stage-chip">第一关 · 掀桌</div>
+      </div>
+      <div id="objective-bar">
+        <span id="objective-text">🎯 追击并撂倒所有顾客与服务员</span>
+        <span id="secret-badge">全清 0/13</span>
+      </div>
+      <div id="boss-hp-panel">
+        <div class="boss-top"><span id="boss-name">🔥 狂暴厨师长</span><span id="boss-hp-pct">100%</span></div>
+        <div class="boss-track"><div id="boss-hp-bar"></div></div>
+      </div>
+    </div>
+
+    <div id="radar-arrow">🧭 目标方向</div>
+    <div id="look-hint">👆 拖动画面空白处可转动视角 · 顶部可随时切换视角</div>
+
+    <div id="combo-box">
+      <div id="combo-num">0</div>
+      <div id="combo-txt">HIT 厨神连击</div>
+    </div>
+
+    <div id="controls-layer">
+      <div id="joystick-zone"><div id="joystick-base"><div id="joystick-knob"></div></div></div>
+      <div id="action-pad">
+        <button class="act-btn" id="btn-attack"><div class="ico">🥄</div><div class="lbl">大勺斩</div></button>
+        <button class="act-btn" id="btn-dash"><div class="ico">💨</div><div class="lbl">翻滚</div><div class="cd-mask" id="cd-dash"></div></button>
+        <button class="act-btn locked" id="btn-block"><div class="ico">🛡️</div><div class="lbl">锅盖盾</div></button>
+        <button class="act-btn locked" id="btn-throw"><div class="ico">🥏</div><div class="lbl">美队飞盖</div><div class="cd-mask" id="cd-throw"></div></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="stage-banner">
+    <div class="banner-inner">
+      <div id="banner-kicker">STAGE 1</div>
+      <div id="banner-title">掀桌无双</div>
+      <div id="banner-sub">大勺当剑，杀穿大排档！</div>
+    </div>
+  </div>
+
+  <div id="dialogue-box">
+    <div class="dlg-header">
+      <div id="dlg-speaker">😡 红温服务员</div>
+      <div id="dlg-mood">血压 300</div>
+    </div>
+    <div id="dlg-text">喂！！</div>
+    <button id="dlg-btn">继续 ▶</button>
+  </div>
+
+  <div id="floating-texts"></div>
+
+  <div class="screen hidden" id="result-screen">
+    <div class="res-card">
+      <div id="res-badge">🏆 真结局达成</div>
+      <h2 id="res-title">大排档唯一真神</h2>
+      <p id="res-desc"></p>
+      <div class="res-stats">
+        <div class="stat-item"><div class="stat-val" id="stat-ko">0</div><div class="stat-lbl">撂倒人数</div></div>
+        <div class="stat-item"><div class="stat-val" id="stat-parry">0</div><div class="stat-lbl">锅盖挡/弹反</div></div>
+        <div class="stat-item"><div class="stat-val" id="stat-salary">￥0</div><div class="stat-lbl">被扣工资总额</div></div>
+        <div class="stat-item"><div class="stat-val" id="stat-clear">0/13</div><div class="stat-lbl">餐厅细致全清</div></div>
+      </div>
+      <div class="res-btn-col">
+        <button class="btn-res secret" id="btn-retry-secret" style="display:none;">🔥 直接挑战隐藏 Boss（彩蛋通道）</button>
+        <button class="btn-res primary" id="btn-restart">🔄 再炒一锅（重新开始）</button>
+        <button class="btn-res ghost" id="btn-continue" style="display:none;">⚡ 原地满血复活继续干！</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// 0. Three.js 多源 CDN 自动容错加载器
+// ============================================================
+(function loadThreeAndStart() {
+  const cdns = [
+    "https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js",
+    "https://unpkg.com/three@0.147.0/build/three.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
+  ];
+  let idx = 0;
+  function tryLoad() {
+    if (window.THREE) { window.initWokWarriorGame(); return; }
+    if (idx >= cdns.length) {
+      document.getElementById("loading-text").innerHTML = "⚠️ 无法加载 3D 引擎，请检查网络连接后刷新。";
+      return;
+    }
+    const s = document.createElement("script");
+    s.src = cdns[idx++];
+    s.onload = () => window.initWokWarriorGame();
+    s.onerror = () => tryLoad();
+    document.head.appendChild(s);
+  }
+  window.addEventListener("DOMContentLoaded", tryLoad);
+})();
+
+// ============================================================
+// 1. Web Audio API 程序化音效与双风格 BGM
+// ============================================================
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.bgmMode = "none";
+    this.bgmTimer = null;
+    this.step = 0;
+  }
+  init() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+  }
+  toggleMute() { this.muted = !this.muted; return this.muted; }
+  tone(freq, dur, type = "sine", vol = 0.14, slideTo = null, delay = 0) {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + dur);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(gain); gain.connect(this.ctx.destination);
+    osc.start(now); osc.stop(now + dur + 0.02);
+  }
+  noise(dur, vol = 0.12, filterFreq = 1800, delay = 0) {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime + delay;
+    const bufSize = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+    const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const filter = this.ctx.createBiquadFilter(); filter.type = "bandpass"; filter.frequency.setValueAtTime(filterFreq, now);
+    const gain = this.ctx.createGain(); gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+    src.start(now);
+  }
+  playToss() { this.tone(240, 0.12, "triangle", 0.18, 540); this.noise(0.15, 0.14, 3400, 0.02); }
+  playSizzle() { this.noise(0.16, 0.07, 4500); }
+  playVinegar() { this.tone(360, 0.09, "sine", 0.16, 620); this.tone(480, 0.1, "sine", 0.14, 780, 0.06); }
+  playRageAlarm() { this.tone(180, 0.35, "sawtooth", 0.2, 660); this.tone(140, 0.4, "square", 0.16, 90, 0.18); }
+  playSlash(combo = 1) {
+    const base = 240 + combo * 75;
+    this.noise(0.12, 0.17, 1500 + combo * 420);
+    this.tone(base, 0.13, "sawtooth", 0.15, base * 0.4);
+  }
+  playHit(heavy = false) {
+    this.tone(heavy ? 125 : 185, heavy ? 0.22 : 0.11, "square", heavy ? 0.25 : 0.17, 42);
+    this.tone(heavy ? 780 : 520, 0.08, "triangle", 0.15, 240);
+    this.noise(0.09, 0.16, 900);
+  }
+  playKnockFly() { this.tone(320, 0.34, "sine", 0.16, 980); this.tone(180, 0.22, "sawtooth", 0.14, 60); }
+  playBlock(perfect = false) {
+    this.tone(perfect ? 1480 : 920, perfect ? 0.26 : 0.14, "triangle", 0.26, perfect ? 2200 : 650);
+    this.tone(perfect ? 2100 : 1240, 0.18, "sine", 0.18, 880, 0.02);
+    this.noise(0.06, 0.16, 5200);
+  }
+  playShieldThrow() { this.tone(340, 0.22, "sine", 0.18, 920); this.noise(0.18, 0.12, 2400); }
+  playGunshot() { this.noise(0.09, 0.2, 1400); this.tone(240, 0.08, "sawtooth", 0.15, 65); }
+  playSiren() { this.tone(660, 0.28, "sawtooth", 0.1, 980); this.tone(980, 0.28, "sawtooth", 0.1, 660, 0.28); }
+  playPotSlam() { this.tone(105, 0.45, "sawtooth", 0.28, 30); this.tone(420, 0.3, "triangle", 0.18, 120); this.noise(0.32, 0.24, 520); }
+  playSalaryCut() { this.tone(1200, 0.07, "square", 0.16, 1600); this.tone(1600, 0.14, "square", 0.16, 800, 0.07); }
+  playDash() { this.noise(0.1, 0.12, 2200); this.tone(300, 0.1, "sine", 0.1, 140); }
+  playVictory() { [523, 659, 784, 1046].forEach((n, i) => this.tone(n, 0.26, "triangle", 0.18, null, i * 0.11)); }
+  playGag() { this.tone(380, 0.22, "sawtooth", 0.16, 150); this.tone(220, 0.3, "sawtooth", 0.16, 95, 0.18); }
+  setBGM(mode) {
+    if (this.bgmMode === mode) return;
+    this.bgmMode = mode;
+    if (this.bgmTimer) clearInterval(this.bgmTimer);
+    this.bgmTimer = null; this.step = 0;
+    if (mode === "none") return;
+    const tempoMs = mode === "cozy" ? 280 : mode === "vinegar" ? 185 : mode === "boss" ? 155 : 175;
+    const cozyScale = [523, 587, 659, 784, 880, 784, 659, 587];
+    const battleBass = [110, 110, 130, 110, 146, 130, 98, 110];
+    const bossLead = [220, 261, 293, 329, 293, 261, 246, 196];
+    this.bgmTimer = setInterval(() => {
+      if (this.muted || !this.ctx || this.ctx.state !== "running") return;
+      const s = this.step++;
+      if (mode === "cozy") {
+        this.tone(cozyScale[s % cozyScale.length], 0.18, "triangle", 0.045);
+        if (s % 4 === 0) this.tone(261, 0.22, "sine", 0.04);
+      } else if (mode === "vinegar") {
+        this.tone(cozyScale[(s * 2) % cozyScale.length] * (s % 8 === 7 ? 0.92 : 1), 0.13, "square", 0.038);
+        if (s % 2 === 0) this.tone(146, 0.12, "triangle", 0.05, 110);
+      } else {
+        this.tone(battleBass[s % battleBass.length], 0.13, "sawtooth", 0.055);
+        if (s % 2 === 0) this.tone(72, 0.09, "sine", 0.09, 32);
+        if (s % 4 === 2) this.noise(0.06, 0.06, 2600);
+        if (mode === "boss" && s % 2 === 1) this.tone(bossLead[s % bossLead.length] * 1.5, 0.11, "square", 0.035);
+      }
+    }, tempoMs);
+  }
+}
+
+// ============================================================
+// 2. 程序化精细纹理 + 高精圆润 3D 建模工厂（彻底告别方块人！）
+// ============================================================
+function makeTextTexture(text, opts = {}) {
+  const w = opts.w || 512, h = opts.h || 256;
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = opts.bg || "#b91c1c";
+  ctx.fillRect(0, 0, w, h);
+  if (opts.border) {
+    ctx.strokeStyle = opts.border;
+    ctx.lineWidth = opts.borderW || 14;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+  }
+  ctx.fillStyle = opts.color || "#ffd43b";
+  ctx.font = `900 ${opts.fontSize || 72}px "Microsoft YaHei", "PingFang SC", sans-serif`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const lines = text.split("\n");
+  lines.forEach((ln, i) => {
+    ctx.fillText(ln, w / 2, h / 2 + (i - (lines.length - 1) / 2) * (opts.lineHeight || 82));
+  });
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeFloorTexture() {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 512;
+  const ctx = c.getContext("2d");
+  const cells = 8, step = 512 / cells;
+  for (let y = 0; y < cells; y++) {
+    for (let x = 0; x < cells; x++) {
+      ctx.fillStyle = (x + y) % 2 === 0 ? "#d7be9e" : "#c4a580";
+      ctx.fillRect(x * step, y * step, step, step);
+      // 柔和瓷砖高光边
+      ctx.strokeStyle = "rgba(95,62,36,0.24)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x * step, y * step, step, step);
+      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      ctx.fillRect(x * step + 4, y * step + 4, step - 12, 6);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 7);
+  return tex;
+}
+
+function makeWoodTexture() {
+  const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#8d4e23";
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 40; i++) {
+    ctx.fillStyle = i % 2 === 0 ? "rgba(60,28,10,0.18)" : "rgba(185,118,62,0.14)";
+    ctx.fillRect(0, i * 6.4, 256, 3);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+// 精致手掌（圆润掌心 + 弯曲四指 + 独立拇指）
+function createDetailedHand(skinMat, isLeft = false) {
+  const hand = new THREE.Group();
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 12), skinMat);
+  palm.scale.set(1.0, 1.05, 0.72);
+  hand.add(palm);
+
+  const sign = isLeft ? 1 : -1;
+  // 四根弯曲手指（握持感）
+  for (let i = 0; i < 4; i++) {
+    const f = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.016, 0.085, 10), skinMat);
+    f.position.set((-0.048 + i * 0.032), -0.068, 0.038);
+    f.rotation.x = 0.78;
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), skinMat);
+    tip.position.set(0, -0.042, 0);
+    f.add(tip);
+    hand.add(f);
+  }
+  // 独立拇指
+  const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.075, 10), skinMat);
+  thumb.position.set(sign * 0.072, -0.02, 0.042);
+  thumb.rotation.z = -sign * 0.7;
+  thumb.rotation.x = 0.45;
+  hand.add(thumb);
+  return hand;
+}
+
+// 精致炒菜大铁勺（流线车床木柄 + 铜环 + 铆钉 + 抛光深勺斗）
+function createDetailedLadle(scale = 1) {
+  const g = new THREE.Group();
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.16 });
+  const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c3a16, roughness: 0.55 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.88, roughness: 0.22 });
+
+  // 车床流线防滑木柄
+  const gripPts = [
+    new THREE.Vector2(0.035, -0.18),
+    new THREE.Vector2(0.062, -0.12),
+    new THREE.Vector2(0.056, 0.0),
+    new THREE.Vector2(0.064, 0.12),
+    new THREE.Vector2(0.048, 0.26)
+  ];
+  const grip = new THREE.Mesh(new THREE.LatheGeometry(gripPts, 18), woodMat);
+  grip.castShadow = true;
+
+  // 尾端黄铜挂环与护箍
+  const pommel = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.012, 8, 16), brassMat);
+  pommel.position.y = -0.21;
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.056, 0.06, 16), brassMat);
+  collar.position.y = 0.27;
+
+  // 细长渐细不锈钢勺杆
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.038, 1.05, 16), steelMat);
+  shaft.position.y = 0.81;
+  shaft.castShadow = true;
+
+  // 勺颈加固片与双铆钉
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.18, 0.04), darkSteelMat);
+  neck.position.set(0, 1.32, 0.02);
+  neck.rotation.x = 0.3;
+
+  // 深弧度抛光铁勺头（内外光滑）
+  const bowlOuter = new THREE.Mesh(
+    new THREE.SphereGeometry(0.29, 24, 16, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.58),
+    new THREE.MeshStandardMaterial({ color: 0xdbeafe, metalness: 0.92, roughness: 0.14, side: THREE.DoubleSide })
+  );
+  bowlOuter.position.set(0, 1.54, 0.07);
+  bowlOuter.rotation.x = Math.PI * 0.34;
+  bowlOuter.castShadow = true;
+
+  const bowlRim = new THREE.Mesh(new THREE.TorusGeometry(0.285, 0.016, 10, 24), steelMat);
+  bowlRim.position.set(0, 1.56, 0.12);
+  bowlRim.rotation.x = Math.PI * 0.84;
+
+  g.add(grip, pommel, collar, shaft, neck, bowlOuter, bowlRim);
+  g.scale.setScalar(scale);
+  return g;
+}
+
+// 精致美队铸铁锅盖（车床弧面曲面 + 同心涂装 + 五角星 + 拱形黄铜提手 + 铆钉）
+function createDetailedPotLid(scale = 1) {
+  const g = new THREE.Group();
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.18 });
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.65, roughness: 0.25 });
+  const blueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.68, roughness: 0.24 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.88, roughness: 0.2 });
+
+  // 车床曲面微拱锅盖本体
+  const lidPts = [
+    new THREE.Vector2(0.0, 0.15),
+    new THREE.Vector2(0.22, 0.14),
+    new THREE.Vector2(0.42, 0.10),
+    new THREE.Vector2(0.58, 0.03),
+    new THREE.Vector2(0.65, -0.02),
+    new THREE.Vector2(0.63, -0.04)
+  ];
+  const dome = new THREE.Mesh(new THREE.LatheGeometry(lidPts, 32), steelMat);
+  dome.castShadow = true;
+
+  // 外圈红漆包边与内红环
+  const outerRim = new THREE.Mesh(new THREE.TorusGeometry(0.63, 0.036, 12, 32), redMat);
+  outerRim.rotation.x = Math.PI / 2; outerRim.position.y = -0.01;
+  const midRedRing = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.032, 10, 28), redMat);
+  midRedRing.rotation.x = Math.PI / 2; midRedRing.position.y = 0.095;
+
+  // 中心蓝徽圆盘
+  const blueCenter = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.27, 0.045, 24), blueMat);
+  blueCenter.position.y = 0.145;
+
+  // 立体五角星徽记
+  const starShape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? 0.17 : 0.072;
+    const a = (i * Math.PI) / 5 - Math.PI / 2;
+    if (i === 0) starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  starShape.closePath();
+  const starMesh = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(starShape, { depth: 0.024, bevelEnabled: false }),
+    steelMat
+  );
+  starMesh.rotation.x = -Math.PI / 2;
+  starMesh.position.y = 0.165;
+
+  // 拱形黄铜防烫提手
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.024, 10, 18, Math.PI), brassMat);
+  handle.position.y = 0.175;
+  const rivetMat = new THREE.MeshStandardMaterial({ color: 0xfde047, metalness: 0.9, roughness: 0.2 });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const rv = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), rivetMat);
+    rv.position.set(Math.cos(a) * 0.54, 0.06, Math.sin(a) * 0.54);
+    g.add(rv);
+  }
+
+  g.add(dome, outerRim, midRedRing, blueCenter, starMesh, handle);
+  g.scale.setScalar(scale);
+  return g;
+}
+
+// 巨型玄铁神锅（厨师长 & 隐藏Boss天降大锅）
+function createGiantPotMesh(scale = 1) {
+  const g = new THREE.Group();
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x1a1d26, metalness: 0.82, roughness: 0.3, side: THREE.DoubleSide });
+  const bowl = new THREE.Mesh(new THREE.SphereGeometry(2.4, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.56), ironMat);
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(2.38, 0.14, 12, 36),
+    new THREE.MeshStandardMaterial({ color: 0xff5a1f, emissive: 0x8a1c00, metalness: 0.65, roughness: 0.28 })
+  );
+  rim.rotation.x = Math.PI / 2;
+  const ear1 = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.11, 10, 18), ironMat);
+  ear1.position.set(2.48, 0.52, 0);
+  const ear2 = ear1.clone(); ear2.position.x = -2.48;
+  g.add(bowl, rim, ear1, ear2);
+  g.scale.setScalar(scale);
+  return g;
+}
+
+// ============================================================
+// 高精圆润多关节 3D 角色工厂（零方块人！支持生动面部表情与二段肢体动画）
+// ============================================================
+function createDetailedCharacter(cfg) {
+  const scale = cfg.scale || 1;
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: cfg.skin || 0xffcfa8, roughness: 0.52 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: cfg.shirt || 0xf8fafc, roughness: 0.62 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: cfg.pants || 0x1e293b, roughness: 0.72 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: cfg.shoe || 0x111827, roughness: 0.42 });
+
+  // ====== 双腿（大腿 + 膝关节 + 小腿 + 圆头鞋） ======
+  function makeLeg(side) {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.155, 0.68, 0);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.095, 0.34, 16), pantsMat);
+    thigh.position.y = -0.17; thigh.castShadow = true;
+    const knee = new THREE.Group();
+    knee.position.y = -0.34;
+    const kneeBall = new THREE.Mesh(new THREE.SphereGeometry(0.092, 12, 10), pantsMat);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.072, 0.30, 16), pantsMat);
+    shin.position.y = -0.15; shin.castShadow = true;
+    // 立体圆头鞋
+    const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 10), shoeMat);
+    shoe.scale.set(0.95, 0.62, 1.6);
+    shoe.position.set(0, -0.31, 0.055);
+    shoe.castShadow = true;
+    knee.add(kneeBall, shin, shoe);
+    hip.add(thigh, knee);
+    return { hip, knee };
+  }
+  const leftLegObj = makeLeg(-1);
+  const rightLegObj = makeLeg(1);
+  bodyPivot.add(leftLegObj.hip, rightLegObj.hip);
+
+  // ====== 圆润流线躯干（LatheGeometry 车床胸腰曲线 + 骨盆） ======
+  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.25, 18, 12), pantsMat);
+  pelvis.scale.set(1.12, 0.68, 0.82);
+  pelvis.position.y = 0.70;
+  bodyPivot.add(pelvis);
+
+  const torsoPts = [
+    new THREE.Vector2(0.22, 0.0),
+    new THREE.Vector2(0.25, 0.18),
+    new THREE.Vector2(0.24, 0.36),
+    new THREE.Vector2(0.30, 0.56),
+    new THREE.Vector2(0.31, 0.70),
+    new THREE.Vector2(0.20, 0.78),
+    new THREE.Vector2(0.0, 0.79)
+  ];
+  const torsoMesh = new THREE.Mesh(new THREE.LatheGeometry(torsoPts, 24), shirtMat);
+  torsoMesh.scale.set(1.06, 1.0, 0.76);
+  torsoMesh.position.y = 0.68;
+  torsoMesh.castShadow = true;
+  bodyPivot.add(torsoMesh);
+
+  // 独立圆润脖颈
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.11, 0.18, 16), skinMat);
+  neck.position.y = 1.48;
+  bodyPivot.add(neck);
+
+  // 服装精致细节
+  if (cfg.chefJacket) {
+    // 红色厨师领巾 + 双排8颗立体纽扣
+    const scarf = new THREE.Mesh(
+      new THREE.TorusGeometry(0.145, 0.042, 10, 20),
+      new THREE.MeshStandardMaterial({ color: cfg.scarfColor || 0xdc2626, roughness: 0.5 })
+    );
+    scarf.rotation.x = Math.PI * 0.48;
+    scarf.position.set(0, 1.44, 0.01);
+    bodyPivot.add(scarf);
+    const btnMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.4 });
+    for (let r = 0; r < 4; r++) {
+      for (let c = -1; c <= 1; c += 2) {
+        const b = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), btnMat);
+        b.position.set(c * 0.09, 1.32 - r * 0.12, 0.225);
+        bodyPivot.add(b);
+      }
+    }
+  }
+  if (cfg.apron) {
+    const apronMat = new THREE.MeshStandardMaterial({ color: cfg.apron, roughness: 0.65, side: THREE.DoubleSide });
+    const apron = new THREE.Mesh(new THREE.CylinderGeometry(0.275, 0.305, 0.52, 20, 1, true, -Math.PI * 0.46, Math.PI * 0.92), apronMat);
+    apron.scale.set(1.04, 1, 0.78);
+    apron.position.y = 0.78;
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.255, 0.028, 8, 22), apronMat);
+    belt.rotation.x = Math.PI / 2; belt.scale.set(1.06, 0.78, 1); belt.position.y = 1.03;
+    const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.03), new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.7 }));
+    pocket.position.set(0, 0.84, 0.23);
+    bodyPivot.add(apron, belt, pocket);
+  }
+  if (cfg.tie) {
+    const tieMat = new THREE.MeshStandardMaterial({ color: cfg.tie, roughness: 0.35 });
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), tieMat);
+    knot.position.set(0, 1.38, 0.21);
+    const blade = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.38, 4), tieMat);
+    blade.rotation.x = Math.PI;
+    blade.scale.set(1, 1, 0.35);
+    blade.position.set(0, 1.18, 0.225);
+    bodyPivot.add(knot, blade);
+  }
+  if (cfg.goldChain) {
+    const chainMat = new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.9, roughness: 0.16 });
+    const chain = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.036, 10, 22), chainMat);
+    chain.rotation.x = Math.PI * 0.35; chain.position.set(0, 1.31, 0.14);
+    const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.025, 16), chainMat);
+    medallion.rotation.x = Math.PI / 2; medallion.position.set(0, 1.15, 0.245);
+    bodyPivot.add(chain, medallion);
+  }
+  if (cfg.policeVest) {
+    const vest = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.28, 0.56, 20),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 })
+    );
+    vest.scale.set(1.06, 1, 0.82); vest.position.y = 1.12;
+    const badge = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.048, 0),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85 })
+    );
+    badge.position.set(0.13, 1.24, 0.245);
+    bodyPivot.add(vest, badge);
+  }
+  if (cfg.cape) {
+    const capeGeo = new THREE.CylinderGeometry(0.28, 0.58, 1.18, 18, 1, true, Math.PI * 0.55, Math.PI * 0.9);
+    const cape = new THREE.Mesh(
+      capeGeo,
+      new THREE.MeshStandardMaterial({ color: cfg.cape, roughness: 0.45, metalness: 0.15, side: THREE.DoubleSide })
+    );
+    cape.position.set(0, 0.86, -0.05);
+    cape.castShadow = true;
+    bodyPivot.add(cape);
+  }
+
+  // ====== 高精圆润头部与生动五官 ======
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 1.76, 0);
+  bodyPivot.add(headGroup);
+
+  // 圆润椭圆头颅（彻底告别方块！）
+  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.275, 24, 18), skinMat);
+  headMesh.scale.set(0.95, 1.06, 0.96);
+  headMesh.castShadow = true;
+  headGroup.add(headMesh);
+
+  // 立体鼻子 & 双耳
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 10), skinMat);
+  nose.scale.set(0.9, 1.0, 1.25);
+  nose.position.set(0, -0.015, 0.265);
+  const earGeo = new THREE.SphereGeometry(0.058, 10, 8);
+  const leftEar = new THREE.Mesh(earGeo, skinMat);
+  leftEar.scale.set(0.55, 1.15, 0.85); leftEar.position.set(-0.255, -0.01, 0);
+  const rightEar = leftEar.clone(); rightEar.position.x = 0.255;
+  headGroup.add(nose, leftEar, rightEar);
+
+  // 精致双层大眼（眼白 + 瞳孔 + 高光）
+  const scleraMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+  const gleamMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  function makeEye(side) {
+    const eg = new THREE.Group();
+    eg.position.set(side * 0.105, 0.048, 0.228);
+    const sc = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), scleraMat);
+    sc.scale.set(1, 1.08, 0.6);
+    const pu = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), pupilMat);
+    pu.position.z = 0.026;
+    const gl = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), gleamMat);
+    gl.position.set(0.012, 0.014, 0.048);
+    eg.add(sc, pu, gl);
+    return { eg, pu };
+  }
+  const leftEyeObj = makeEye(-1);
+  const rightEyeObj = makeEye(1);
+  headGroup.add(leftEyeObj.eg, rightEyeObj.eg);
+
+  // 立体眉毛（可动态切换愤怒角度）
+  const browMat = new THREE.MeshStandardMaterial({ color: cfg.hair || 0x1f1f1f, roughness: 0.7 });
+  const leftBrow = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.125, 8), browMat);
+  leftBrow.rotation.z = Math.PI / 2 - (cfg.angry ? 0.34 : 0.04);
+  leftBrow.position.set(-0.105, 0.122, 0.242);
+  const rightBrow = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.125, 8), browMat);
+  rightBrow.rotation.z = Math.PI / 2 + (cfg.angry ? 0.34 : 0.04);
+  rightBrow.position.set(0.105, 0.122, 0.242);
+  headGroup.add(leftBrow, rightBrow);
+
+  // 立体可动嘴巴（平时微笑，红温大吼时张大！）
+  const mouthMat = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
+  const mouthMesh = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), mouthMat);
+  mouthMesh.scale.set(1.25, 0.42, 0.55);
+  mouthMesh.position.set(0, -0.125, 0.238);
+  headGroup.add(mouthMesh);
+
+  // 墨镜（黑心老板 / 网红 / 特警队长 / 隐藏Boss）
+  if (cfg.sunglasses) {
+    const sgGroup = new THREE.Group();
+    const lensMat = new THREE.MeshStandardMaterial({ color: 0x090d16, metalness: 0.95, roughness: 0.08 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2 });
+    const l1 = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.025, 16), lensMat);
+    l1.rotation.x = Math.PI / 2; l1.position.set(-0.105, 0.048, 0.265);
+    const l2 = l1.clone(); l2.position.x = 0.105;
+    const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.08, 8), frameMat);
+    bridge.rotation.z = Math.PI / 2; bridge.position.set(0, 0.058, 0.268);
+    sgGroup.add(l1, l2, bridge);
+    headGroup.add(sgGroup);
+  }
+
+  // 精致八字胡（厨师长）
+  if (cfg.mustache) {
+    const mMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.6 });
+    const mL = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.17, 10), mMat);
+    mL.rotation.z = Math.PI * 0.62; mL.position.set(-0.085, -0.078, 0.258);
+    const mR = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.17, 10), mMat);
+    mR.rotation.z = -Math.PI * 0.62; mR.position.set(0.085, -0.078, 0.258);
+    headGroup.add(mL, mR);
+  }
+
+  // ====== 精致百褶厨师帽 / 警帽 / 多簇蓬松发型 ======
+  if (cfg.chefHat) {
+    const hatGroup = new THREE.Group();
+    hatGroup.position.y = 0.21;
+    const hatMat = new THREE.MeshStandardMaterial({ color: cfg.chefHatColor || 0xffffff, roughness: 0.42 });
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.235, 0.17, 22), hatMat);
+    band.position.y = 0.08;
+    hatGroup.add(band);
+    if (cfg.hatGoldBand) {
+      const gb = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.254, 0.244, 0.06, 22),
+        new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.88, roughness: 0.18 })
+      );
+      gb.position.y = 0.04;
+      hatGroup.add(gb);
+    }
+    // 顶部花苞百褶云朵结构（7 瓣圆球交错，非常精致！）
+    const hScale = cfg.chefHatHeight || 0.52;
+    const centerPuff = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 14), hatMat);
+    centerPuff.scale.set(1, hScale / 0.48, 1);
+    centerPuff.position.y = 0.26 + hScale * 0.2;
+    hatGroup.add(centerPuff);
+    for (let p = 0; p < 7; p++) {
+      const a = (p / 7) * Math.PI * 2;
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 10), hatMat);
+      puff.scale.set(1, 1.15, 1);
+      puff.position.set(Math.cos(a) * 0.145, 0.24 + hScale * 0.16, Math.sin(a) * 0.145);
+      hatGroup.add(puff);
+    }
+    if (cfg.emperorHat) {
+      const crownMat = new THREE.MeshStandardMaterial({ color: 0xffd700, emissive: 0x7c4a00, metalness: 0.85, roughness: 0.15 });
+      const tier2 = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 10, 22), crownMat);
+      tier2.rotation.x = Math.PI / 2; tier2.position.y = 0.56 + hScale * 0.35;
+      const topStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), crownMat);
+      topStar.position.y = 0.82 + hScale * 0.4;
+      hatGroup.add(tier2, topStar);
+    }
+    headGroup.add(hatGroup);
+  } else if (cfg.policeHat) {
+    const capMat = new THREE.MeshStandardMaterial({ color: 0x102542, roughness: 0.45 });
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.24, 0.16, 22), capMat);
+    crown.position.y = 0.25;
+    const topCap = new THREE.Mesh(new THREE.SphereGeometry(0.285, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), capMat);
+    topCap.scale.set(1, 0.42, 1); topCap.position.y = 0.32;
+    const brim = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.26, 0.27, 0.028, 18, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
+      new THREE.MeshStandardMaterial({ color: 0x050811, roughness: 0.15, metalness: 0.4 })
+    );
+    brim.position.set(0, 0.18, 0.09); brim.rotation.x = 0.14;
+    const badge = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.055, 0),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.15 })
+    );
+    badge.position.set(0, 0.26, 0.255);
+    headGroup.add(crown, topCap, brim, badge);
+  } else {
+    // 蓬松弧形多簇发型（圆润贴合头颅）
+    const hMat = new THREE.MeshStandardMaterial({ color: cfg.hair || 0x271c19, roughness: 0.75 });
+    const domeHair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.292, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      hMat
+    );
+    domeHair.scale.set(0.98, 1.06, 1.0);
+    domeHair.position.set(0, 0.02, -0.015);
+    headGroup.add(domeHair);
+    // 前额刘海与后脑发簇
+    for (let i = -2; i <= 2; i++) {
+      const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), hMat);
+      tuft.scale.set(1.1, 0.72, 0.9);
+      tuft.position.set(i * 0.075, 0.205, 0.175 - Math.abs(i) * 0.032);
+      headGroup.add(tuft);
+    }
+    if (cfg.ponytail) {
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.34, 12), hMat);
+      tail.position.set(0, 0.04, -0.32); tail.rotation.x = -0.55;
+      headGroup.add(tail);
+    }
+  }
+
+  // ====== 双臂二级骨骼（肩球 -> 上臂 -> 肘枢纽 -> 前臂 -> 精致手掌） ======
+  function makeArm(side) {
+    const isLeft = side < 0;
+    const shoulderPivot = new THREE.Group();
+    shoulderPivot.position.set(side * 0.345, 1.33, 0);
+
+    const shoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.102, 14, 12), shirtMat);
+    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.074, 0.30, 14), shirtMat);
+    upperArm.position.y = -0.15; upperArm.castShadow = true;
+
+    const elbowPivot = new THREE.Group();
+    elbowPivot.position.y = -0.30;
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.016, 8, 14), shirtMat);
+    cuff.rotation.x = Math.PI / 2;
+    const elbowBall = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), skinMat);
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.27, 14), skinMat);
+    forearm.position.y = -0.135; forearm.castShadow = true;
+
+    const wristPivot = new THREE.Group();
+    wristPivot.position.y = -0.28;
+    const hand = createDetailedHand(skinMat, isLeft);
+    wristPivot.add(hand);
+
+    elbowPivot.add(cuff, elbowBall, forearm, wristPivot);
+    shoulderPivot.add(shoulderBall, upperArm, elbowPivot);
+    return { shoulderPivot, elbowPivot, wristPivot };
+  }
+
+  const leftArmObj = makeArm(-1);
+  const rightArmObj = makeArm(1);
+  bodyPivot.add(leftArmObj.shoulderPivot, rightArmObj.shoulderPivot);
+
+  // ====== 挂载精致武器/手持道具 ======
+  let ladleGroup = null, shieldMesh = null, riotShield = null, slashArc = null, orbitHalo = null;
+
+  if (cfg.hasLadle) {
+    ladleGroup = createDetailedLadle(cfg.ladleScale || 1.0);
+    ladleGroup.position.set(0, -0.05, 0.08);
+    ladleGroup.rotation.x = Math.PI * 0.45;
+    rightArmObj.wristPivot.add(ladleGroup);
+  }
+  if (cfg.dualLadle) {
+    const l2 = createDetailedLadle(1.15);
+    l2.position.set(0, -0.05, 0.08);
+    l2.rotation.x = Math.PI * 0.45;
+    leftArmObj.wristPivot.add(l2);
+  }
+  if (cfg.hasPotLid) {
+    shieldMesh = createDetailedPotLid(0.95);
+    shieldMesh.position.set(-0.08, -0.02, 0.16);
+    shieldMesh.rotation.x = Math.PI * 0.5;
+    shieldMesh.visible = false;
+    leftArmObj.wristPivot.add(shieldMesh);
+  }
+  if (cfg.hasTray) {
+    const tray = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.24, 0.03, 20),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 })
+    );
+    tray.position.set(0, -0.06, 0.16);
+    leftArmObj.wristPivot.add(tray);
+  }
+  if (cfg.hasGun) {
+    const gun = new THREE.Group();
+    const gMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, metalness: 0.78, roughness: 0.25 });
+    const slide = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.095, 0.36), gMat);
+    slide.position.set(0, 0.04, 0.14);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.12, 10), gMat);
+    barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.05, 0.34);
+    const handleG = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.16, 0.09), gMat);
+    handleG.position.set(0, -0.05, 0.02); handleG.rotation.x = -0.22;
+    gun.add(slide, barrel, handleG);
+    rightArmObj.wristPivot.add(gun);
+  }
+  if (cfg.hasRiotShield) {
+    riotShield = new THREE.Group();
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.3 });
+    const bodyS = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 1.15, 16, 1, true, -0.58, 1.16), frameMat);
+    bodyS.position.set(0, 0.05, -0.32);
+    const glass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.66, 0.66, 0.28, 16, 1, true, -0.45, 0.9),
+      new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+    );
+    glass.position.set(0, 0.32, -0.32);
+    riotShield.add(bodyS, glass);
+    riotShield.position.set(-0.08, -0.02, 0.45);
+    leftArmObj.wristPivot.add(riotShield);
+  }
+  if (cfg.backPot) {
+    const bp = createGiantPotMesh(0.36);
+    bp.position.set(0, 1.05, -0.38);
+    bp.rotation.x = Math.PI * 0.5;
+    bodyPivot.add(bp);
+  }
+  if (cfg.emperorHalo) {
+    // 隐藏 Boss 背后悬浮旋转的金色五星餐具神环！
+    orbitHalo = new THREE.Group();
+    orbitHalo.position.set(0, 1.35, -0.42);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.95, 0.032, 10, 32),
+      new THREE.MeshStandardMaterial({ color: 0xffd700, emissive: 0x92400e, metalness: 0.9, roughness: 0.15 })
+    );
+    orbitHalo.add(ring);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const orb = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.14, 0),
+        new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, metalness: 0.85 })
+      );
+      orb.position.set(Math.cos(a) * 0.95, Math.sin(a) * 0.95, 0);
+      orbitHalo.add(orb);
+    }
+    bodyPivot.add(orbitHalo);
+  }
+  if (cfg.hasSlashArc) {
+    const arcGeo = new THREE.RingGeometry(0.75, 2.45, 26, 1, -Math.PI * 0.68, Math.PI * 1.36);
+    const arcMat = new THREE.MeshBasicMaterial({ color: 0xffb703, side: THREE.DoubleSide, transparent: true, opacity: 0 });
+    slashArc = new THREE.Mesh(arcGeo, arcMat);
+    slashArc.rotation.x = -Math.PI / 2;
+    slashArc.position.y = 1.08;
+    root.add(slashArc);
+  }
+
+  // 头顶精致紧凑标签（第一人称/越肩视角下绝不遮挡画面）
+  const iconMat = new THREE.SpriteMaterial({ transparent: true, opacity: 0 });
+  const iconSprite = new THREE.Sprite(iconMat);
+  iconSprite.position.set(0, 2.38, 0);
+  iconSprite.scale.set(0.74, 0.37, 1);
+  bodyPivot.add(iconSprite);
+
+  root.scale.setScalar(scale);
+
+  return {
+    root, bodyPivot, headGroup, headMesh, skinMat,
+    leftPupil: leftEyeObj.pu, rightPupil: rightEyeObj.pu,
+    leftBrow, rightBrow, mouthMesh,
+    leftLeg: leftLegObj, rightLeg: rightLegObj,
+    leftArm: leftArmObj, rightArm: rightArmObj,
+    ladleGroup, shieldMesh, riotShield, slashArc, orbitHalo, iconSprite
+  };
+}
+
+// ============================================================
+// 3. 第一人称精致双臂 + 武器 Viewmodel（炒菜 & 战斗丝滑动作！）
+// ============================================================
+function createFirstPersonRig() {
+  const rig = new THREE.Group();
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
+  const cuffMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xffcfa8, roughness: 0.48 });
+
+  function buildFpArm(isLeft) {
+    const arm = new THREE.Group();
+    // 卷起袖口的厨师服前臂
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.108, 0.42, 18), sleeveMat);
+    sleeve.rotation.x = Math.PI / 2;
+    sleeve.position.z = 0.36;
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.018, 10, 18), cuffMat);
+    cuff.position.z = 0.15;
+    // 肌肉感前臂
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.076, 0.34, 18), skinMat);
+    forearm.rotation.x = Math.PI / 2;
+    forearm.position.z = -0.01;
+    // 精致五指手掌
+    const handPivot = new THREE.Group();
+    handPivot.position.set(0, 0, -0.19);
+    const hand = createDetailedHand(skinMat, isLeft);
+    hand.rotation.x = Math.PI * 0.5;
+    hand.scale.setScalar(0.95);
+    handPivot.add(hand);
+
+    arm.add(sleeve, cuff, forearm, handPivot);
+    return { arm, handPivot };
+  }
+
+  // 右手 + 高精大铁勺（专为 9:16 竖屏优化黄金握持位置，完整露出袖口/手掌/大勺！）
+  const rightObj = buildFpArm(false);
+  rightObj.arm.position.set(0.26, -0.20, -0.54);
+  const fpLadle = createDetailedLadle(0.52);
+  fpLadle.position.set(-0.02, 0.02, -0.04);
+  fpLadle.rotation.set(-Math.PI * 0.34, 0.18, 0.22);
+  rightObj.handPivot.add(fpLadle);
+
+  // 第一人称专属炫酷弧形刀光
+  const fpSlashGeo = new THREE.RingGeometry(0.28, 0.78, 24, 1, -Math.PI * 0.55, Math.PI * 1.1);
+  const fpSlashMat = new THREE.MeshBasicMaterial({ color: 0xffb703, side: THREE.DoubleSide, transparent: true, opacity: 0 });
+  const fpSlash = new THREE.Mesh(fpSlashGeo, fpSlashMat);
+  fpSlash.position.set(0, -0.02, -0.78);
+  rig.add(fpSlash);
+
+  // 左手 + 高精铸铁美队锅盖（位于左下摇杆上方清晰可见）
+  const leftObj = buildFpArm(true);
+  leftObj.arm.position.set(-0.27, -0.22, -0.56);
+  const fpShield = createDetailedPotLid(0.46);
+  fpShield.position.set(0.06, 0.02, -0.10);
+  fpShield.rotation.set(Math.PI * 0.45, 0, -0.22);
+  fpShield.visible = false;
+  leftObj.handPivot.add(fpShield);
+
+  rig.add(rightObj.arm, leftObj.arm);
+  return {
+    rig,
+    leftArm: leftObj.arm,
+    leftHand: leftObj.handPivot,
+    rightArm: rightObj.arm,
+    rightHand: rightObj.handPivot,
+    fpLadle,
+    fpShield,
+    fpSlash
+  };
+}
+
+// ============================================================
+// 4. 精致中式大排档 3D 场景构建（带油烟机/雕花窗口/茶壶碗筷/招财猫）
+// ============================================================
+function buildRestaurantScene(scene) {
+  const world = {
+    props: [],
+    stove: null,
+    wokGroup: null,
+    flameMesh: null,
+    flameInner: null,
+    stoveLight: null,
+    riceParticles: [],
+    fishGroup: null,
+    vinegarBottle: null,
+    policeLightRed: null,
+    policeLightBlue: null,
+    lanterns: [],
+    bounds: { minX: -12.5, maxX: 12.5, minZ: -14.3, maxZ: 14.3 }
+  };
+
+  const woodTex = makeWoodTexture();
+  const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.65 });
+  const redWoodMat = new THREE.MeshStandardMaterial({ color: 0x8f1d1d, roughness: 0.48 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, metalness: 0.72, roughness: 0.26 });
+
+  // 大堂温润格子地砖
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(28, 32),
+    new THREE.MeshStandardMaterial({ map: makeFloorTexture(), roughness: 0.78 })
+  );
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+  scene.add(floor);
+
+  // 后厨防滑深灰地砖
+  const kitchenFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(26, 7.6),
+    new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 })
+  );
+  kitchenFloor.rotation.x = -Math.PI / 2; kitchenFloor.position.set(0, 0.015, -11.5); kitchenFloor.receiveShadow = true;
+  scene.add(kitchenFloor);
+
+  // 墙壁 + 木质墙裙
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xf4dcba, roughness: 0.85 });
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(28, 6.8, 0.6), wallMat); backWall.position.set(0, 3.4, -15.5);
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.6, 6.8, 32), wallMat); leftWall.position.set(-13.8, 3.4, 0);
+  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.6, 6.8, 32), wallMat); rightWall.position.set(13.8, 3.4, 0);
+  scene.add(backWall, leftWall, rightWall);
+
+  // 墙裙装饰条
+  const dadoL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.35, 31.6), woodMat); dadoL.position.set(-13.45, 0.68, 0);
+  const dadoR = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.35, 31.6), woodMat); dadoR.position.set(13.45, 0.68, 0);
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(28, 0.45, 0.7), redWoodMat); beam.position.set(0, 6.3, -15.2);
+  scene.add(dadoL, dadoR, beam);
+
+  // 大招牌
+  const signMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(9.6, 2.15, 0.25),
+    new THREE.MeshStandardMaterial({
+      map: makeTextTexture("老王幸福大排档\n匠心大锅 · 绝不打人", { bg: "#991b1b", border: "#facc15", color: "#fef08a", fontSize: 54, lineHeight: 74 }),
+      roughness: 0.4
+    })
+  );
+  signMesh.position.set(0, 4.75, -15.1);
+  scene.add(signMesh);
+
+  // 厕所门（隐藏彩蛋老哥藏身点）
+  const wcDoor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.25, 3.2, 2.2),
+    new THREE.MeshStandardMaterial({ map: makeTextTexture("卫生间\nWC", { bg: "#1e3a5f", border: "#93c5fd", color: "#fff", fontSize: 68 }), roughness: 0.45 })
+  );
+  wcDoor.position.set(-13.4, 1.6, 10.5);
+  scene.add(wcDoor);
+
+  // 餐厅大门（带双扇透明玻璃门 + 门外美食夜市背景板，不再黑洞！）
+  const frontLeft = new THREE.Mesh(new THREE.BoxGeometry(9.5, 5.4, 0.6), wallMat); frontLeft.position.set(-9.2, 2.7, 15.6);
+  const frontRight = new THREE.Mesh(new THREE.BoxGeometry(9.5, 5.4, 0.6), wallMat); frontRight.position.set(9.2, 2.7, 15.6);
+  const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.3, 0.8), redWoodMat); doorHeader.position.set(0, 5.1, 15.6);
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.25, roughness: 0.1, metalness: 0.3 });
+  const doorL = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.4, 0.08), glassMat); doorL.position.set(-2.2, 2.2, 15.6);
+  const doorR = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.4, 0.08), glassMat); doorR.position.set(2.2, 2.2, 15.6);
+  const streetBackdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(16, 7.5),
+    new THREE.MeshBasicMaterial({
+      map: makeTextTexture("🌙 幸福美食夜市一条街\n营业至凌晨 · 欢迎光临", {
+        bg: "#1e1b4b", border: "#f59e0b", color: "#fde047", fontSize: 52, lineHeight: 74
+      })
+    })
+  );
+  streetBackdrop.position.set(0, 3.4, 18.8);
+  streetBackdrop.rotation.y = Math.PI;
+  scene.add(frontLeft, frontRight, doorHeader, doorL, doorR, streetBackdrop);
+
+  const plRed = new THREE.PointLight(0xff1133, 0, 28); plRed.position.set(-2.5, 4.5, 14.2);
+  const plBlue = new THREE.PointLight(0x1166ff, 0, 28); plBlue.position.set(2.5, 4.5, 14.2);
+  scene.add(plRed, plBlue);
+  world.policeLightRed = plRed; world.policeLightBlue = plBlue;
+
+  // 两侧墙边悬挂精致红灯笼（带吊绳和金色穗子）
+  [-12.1, 12.1].forEach((lx, sideIdx) => {
+    for (let j = 0; j < 3; j++) {
+      const lg = new THREE.Group();
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.4, 6), new THREE.MeshBasicMaterial({ color: 0x451a03 }));
+      cord.position.y = 0.95;
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.48, 16, 12), new THREE.MeshStandardMaterial({ color: 0xef233c, emissive: 0x6b0f1a, roughness: 0.38 }));
+      body.scale.set(1, 0.82, 1);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 12), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8 }));
+      cap.position.y = 0.4;
+      const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.35, 8), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+      tassel.position.y = -0.52;
+      lg.add(cord, body, cap, tassel);
+      lg.position.set(lx, 5.1, -6.5 + j * 8.5 + sideIdx * 0.4);
+      scene.add(lg);
+      world.lanterns.push(lg);
+    }
+  });
+
+  // ====== 精致出餐窗口（带红木立柱与顶檐） ======
+  const cLeft = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.15, 1.1), woodMat); cLeft.position.set(-8.6, 0.575, -7.8); cLeft.castShadow = true; cLeft.receiveShadow = true;
+  const cCenter = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.15, 1.1), woodMat); cCenter.position.set(0, 0.575, -7.8); cCenter.castShadow = true; cCenter.receiveShadow = true;
+  const cRight = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.15, 1.1), woodMat); cRight.position.set(8.6, 0.575, -7.8); cRight.castShadow = true; cRight.receiveShadow = true;
+  const pillarL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.6, 14), redWoodMat); pillarL.position.set(-2.75, 2.8, -7.8);
+  const pillarR = pillarL.clone(); pillarR.position.x = 2.75;
+  const topEave = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.35, 1.25), redWoodMat); topEave.position.set(0, 4.45, -7.8);
+  scene.add(cLeft, cCenter, cRight, pillarL, pillarR, topEave);
+
+  // ====== 精致不锈钢大灶台 + 排油烟机 + 调料瓶 ======
+  const stoveGroup = new THREE.Group();
+  stoveGroup.position.set(0, 0, -10.1);
+  scene.add(stoveGroup);
+  world.stove = stoveGroup;
+
+  const stoveBody = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.04, 1.75), steelMat);
+  stoveBody.position.y = 0.52; stoveBody.castShadow = true; stoveBody.receiveShadow = true;
+  stoveGroup.add(stoveBody);
+
+  // 灶台上方斜面不锈钢排油烟机
+  const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1.6, 1.1, 4), steelMat);
+  hood.rotation.y = Math.PI / 4;
+  hood.position.set(0, 4.2, -0.1);
+  const duct = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.0, 0.85), steelMat);
+  duct.position.set(0, 5.6, -0.1);
+  stoveGroup.add(hood, duct);
+
+  // 炉头与双层动态猛火（蓝心 + 橙焰）
+  const burnerRing = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.085, 10, 24), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85 }));
+  burnerRing.rotation.x = Math.PI / 2; burnerRing.position.set(0, 1.07, 0);
+  stoveGroup.add(burnerRing);
+
+  const flameMesh = new THREE.Mesh(new THREE.ConeGeometry(0.56, 0.58, 16), new THREE.MeshBasicMaterial({ color: 0xff6b00, transparent: true, opacity: 0.85 }));
+  flameMesh.position.set(0, 1.22, 0);
+  const flameInner = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.38, 12), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 }));
+  flameInner.position.set(0, 1.18, 0);
+  stoveGroup.add(flameMesh, flameInner);
+  world.flameMesh = flameMesh; world.flameInner = flameInner;
+
+  const stoveLight = new THREE.PointLight(0xff7b29, 1.8, 12);
+  stoveLight.position.set(0, 1.9, 0.2);
+  stoveGroup.add(stoveLight); world.stoveLight = stoveLight;
+
+  // 灶台大铁炒锅（带精致弧度与木柄）
+  const wokGroup = new THREE.Group();
+  wokGroup.position.set(0, 1.32, 0);
+  stoveGroup.add(wokGroup); world.wokGroup = wokGroup;
+
+  const wokMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.88, 28, 18, 0, Math.PI * 2, Math.PI * 0.44, Math.PI * 0.56),
+    new THREE.MeshStandardMaterial({ color: 0x1b2029, metalness: 0.86, roughness: 0.24, side: THREE.DoubleSide })
+  );
+  wokMesh.position.y = 0.42; wokMesh.castShadow = true;
+  const wokRim = new THREE.Mesh(new THREE.TorusGeometry(0.87, 0.025, 10, 32), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.9 }));
+  wokRim.rotation.x = Math.PI / 2; wokRim.position.y = 0.25;
+  const wokHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.068, 0.92, 14), woodMat);
+  wokHandle.rotation.x = Math.PI * 0.38;
+  wokHandle.position.set(-0.24, 0.30, -1.06);
+  wokHandle.rotation.z = -0.22;
+  wokGroup.add(wokMesh, wokRim, wokHandle);
+
+  // 锅内精致蛋炒饭颗粒（圆润饭粒 + 鸡蛋块 + 虾仁 + 葱花）
+  const foodColors = [0xffe066, 0xffd43b, 0xfff3bf, 0x40c057, 0xff8787];
+  for (let i = 0; i < 28; i++) {
+    const p = new THREE.Mesh(
+      new THREE.SphereGeometry(0.075, 8, 6),
+      new THREE.MeshStandardMaterial({ color: foodColors[i % foodColors.length], roughness: 0.45 })
+    );
+    p.scale.set(1.2, 0.75, 0.9);
+    const ang = Math.random() * Math.PI * 2, rad = Math.random() * 0.55;
+    p.position.set(Math.cos(ang) * rad, 0.04 + Math.random() * 0.1, Math.sin(ang) * rad);
+    p.userData = { vy: 0, rotSpd: (Math.random() - 0.5) * 9 };
+    wokGroup.add(p); world.riceParticles.push(p);
+  }
+
+  // 西湖醋鱼精致 3D 草鱼模型（鱼身+背鳍+尾鳍+大眼+亮紫糖醋浓芡）
+  const fishGroup = new THREE.Group();
+  const fishBody = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 14), new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.2, metalness: 0.25 }));
+  fishBody.scale.set(1.55, 0.46, 0.72);
+  const fishTail = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.46, 6), new THREE.MeshStandardMaterial({ color: 0x581c0c, roughness: 0.3 }));
+  fishTail.rotation.z = Math.PI / 2; fishTail.position.x = -0.76;
+  const dorsal = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 0.05), new THREE.MeshStandardMaterial({ color: 0x451a03 }));
+  dorsal.position.set(-0.08, 0.22, 0);
+  const fishEye = new THREE.Mesh(new THREE.SphereGeometry(0.078, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  fishEye.position.set(0.42, 0.1, 0.19);
+  const fishPupil = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+  fishPupil.position.set(0.46, 0.11, 0.24);
+  const sauce = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 0.06, 24), new THREE.MeshStandardMaterial({ color: 0x581c87, roughness: 0.08, metalness: 0.35 }));
+  sauce.position.y = -0.13;
+  fishGroup.add(fishBody, fishTail, dorsal, fishEye, fishPupil, sauce);
+  fishGroup.position.set(0, 0.16, 0); fishGroup.visible = false;
+  wokGroup.add(fishGroup); world.fishGroup = fishGroup;
+
+  // 灶台左侧油瓶/酱油瓶 + 右侧老陈醋瓶
+  const oilBottle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.52, 14), new THREE.MeshStandardMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.85, roughness: 0.15 }));
+  oilBottle.position.set(-1.32, 1.3, -0.15);
+  const soyBottle = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.48, 14), new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.2 }));
+  soyBottle.position.set(-1.58, 1.28, 0.15);
+  stoveGroup.add(oilBottle, soyBottle);
+
+  const vinegarBottle = new THREE.Group();
+  const vbBody = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.62, 16), new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.2 }));
+  vbBody.position.y = 0.31;
+  const vbNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.11, 0.22, 14), new THREE.MeshStandardMaterial({ color: 0x1e1b4b }));
+  vbNeck.position.y = 0.72;
+  const vbLabel = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.172, 0.28, 16, 1, true), new THREE.MeshBasicMaterial({ map: makeTextTexture("老陈醋", { bg: "#fef08a", color: "#7f1d1d", fontSize: 82 }) }));
+  vbLabel.position.y = 0.34;
+  vinegarBottle.add(vbBody, vbNeck, vbLabel);
+  vinegarBottle.position.set(1.28, 1.05, -0.1);
+  stoveGroup.add(vinegarBottle); world.vinegarBottle = vinegarBottle;
+
+  // 收银台 + 金色招财猫
+  const cashier = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.2, 1.4), woodMat);
+  cashier.position.set(10.5, 0.6, 11.2); cashier.castShadow = true;
+  const cat = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 12), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.7, roughness: 0.25 }));
+  cat.position.set(10.0, 1.46, 11.0);
+  scene.add(cashier, cat);
+
+  // ====== 大堂精致中式圆桌（带转盘/茶壶/菜盘）与靠背木椅 ======
+  const tablePositions = [
+    [-7.5, -2.5], [0, -2.2], [7.5, -2.5],
+    [-7.5, 4.5],  [0, 4.8],  [7.5, 4.5],
+    [-6.0, 10.2], [4.5, 10.2]
+  ];
+  const tableTopMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.38 });
+  const clothMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.68 });
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.65 });
+  const porcelainMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 });
+
+  tablePositions.forEach(([tx, tz]) => {
+    const tg = new THREE.Group();
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 0.14, 24), tableTopMat); top.position.y = 0.92; top.castShadow = true; top.receiveShadow = true;
+    const cloth = new THREE.Mesh(new THREE.CylinderGeometry(1.14, 1.14, 0.16, 22), clothMat); cloth.position.y = 0.93;
+    const lazySusan = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.04, 22), new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.65, roughness: 0.1 }));
+    lazySusan.position.y = 1.03;
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.46, 0.9, 16), legMat); pillar.position.y = 0.45; pillar.castShadow = true;
+    // 红陶茶壶 + 两盘小菜
+    const teapot = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.35 }));
+    teapot.position.set(0, 1.18, 0);
+    const dish1 = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.06, 14), porcelainMat); dish1.position.set(0.42, 1.08, 0.22);
+    const dish2 = dish1.clone(); dish2.position.set(-0.38, 1.08, -0.25);
+    tg.add(top, cloth, lazySusan, pillar, teapot, dish1, dish2);
+    tg.position.set(tx, 0, tz);
+    tg.userData = { isProp: true, radius: 1.4, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, knocked: false };
+    scene.add(tg); world.props.push(tg);
+
+    // 每桌配 2 把有靠背的精致中式木椅
+    for (let s = 0; s < 2; s++) {
+      const ang = s * Math.PI + 0.5;
+      const chair = new THREE.Group();
+      const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.30, 0.08, 16), woodMat); seat.position.y = 0.48;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.48, 0.07), redWoodMat); back.position.set(0, 0.74, -0.25);
+      for (let l = 0; l < 4; l++) {
+        const la = (l / 4) * Math.PI * 2 + Math.PI / 4;
+        const cLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.48, 8), legMat);
+        cLeg.position.set(Math.cos(la) * 0.22, 0.24, Math.sin(la) * 0.22);
+        chair.add(cLeg);
+      }
+      chair.add(seat, back);
+      chair.position.set(tx + Math.cos(ang) * 1.98, 0, tz + Math.sin(ang) * 1.98);
+      chair.rotation.y = Math.atan2(-Math.cos(ang), -Math.sin(ang));
+      chair.userData = { isProp: true, radius: 0.45, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, knocked: false };
+      scene.add(chair); world.props.push(chair);
+    }
+  });
+
+  return world;
+}
+</script>
+
+<script>
+// ============================================================
+// 5. 主游戏引擎（多视角 + 精致二段关节动画 + 完整离谱剧情）
+// ============================================================
+window.initWokWarriorGame = function initWokWarriorGame() {
+  const container = document.getElementById("canvas-container");
+  const sfx = new SoundEngine();
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1b1521);
+  scene.fog = new THREE.Fog(0x1b1521, 22, 46);
+
+  const camera = new THREE.PerspectiveCamera(
+    60,
+    container.clientWidth / Math.max(1, container.clientHeight),
+    0.08,
+    100
+  );
+  scene.add(camera);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  container.appendChild(renderer.domElement);
+
+  // 三点柔和电影级布光
+  scene.add(new THREE.HemisphereLight(0xfff3de, 0x3b2c44, 0.9));
+  const dirLight = new THREE.DirectionalLight(0xfff5e4, 0.95);
+  dirLight.position.set(10, 18, 12);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.width = 1024;
+  dirLight.shadow.mapSize.height = 1024;
+  dirLight.shadow.camera.near = 2; dirLight.shadow.camera.far = 48;
+  const d = 18;
+  dirLight.shadow.camera.left = -d; dirLight.shadow.camera.right = d;
+  dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
+  scene.add(dirLight);
+  const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.28);
+  fillLight.position.set(-10, 8, -10);
+  scene.add(fillLight);
+
+  // 精致餐厅场景
+  const world = buildRestaurantScene(scene);
+
+  // 清晰横幅头顶标签
+  const texRageIcon = makeTextTexture("💢红温!", { bg: "#dc2626", border: "#fef08a", borderW: 12, color: "#fff", fontSize: 64, w: 320, h: 160 });
+  const texPanicIcon = makeTextTexture("😱跑啊!", { bg: "#2563eb", border: "#fff", borderW: 12, color: "#fff", fontSize: 64, w: 320, h: 160 });
+  const texHideIcon = makeTextTexture("🫣藏好", { bg: "#7c3aed", border: "#fde047", borderW: 12, color: "#fff", fontSize: 64, w: 320, h: 160 });
+  const texDizzyIcon = makeTextTexture("💫呕...", { bg: "#16a34a", border: "#fff", borderW: 12, color: "#fff", fontSize: 64, w: 320, h: 160 });
+
+  const salaryTexts = ["扣工资\n-￥500", "迟到扣款\n-￥300", "KPI不达标\n-￥800", "态度恶劣\n-￥999"];
+  const salaryTextures = salaryTexts.map(t =>
+    makeTextTexture(t, { bg: "#fff1f2", border: "#e11d48", color: "#be123c", fontSize: 68, lineHeight: 80, w: 256, h: 256 })
+  );
+  const pieTexture = makeTextTexture("年终大饼\n画给你!", { bg: "#f59e0b", border: "#78350f", color: "#78350f", fontSize: 72, lineHeight: 84, w: 256, h: 256 });
+
+  // ====== 高精第三人称大厨模型（越肩/上帝视角可见） ======
+  const playerMesh = createDetailedCharacter({
+    shirt: 0xf8fafc, pants: 0x1e293b, apron: 0xdc2626,
+    chefJacket: true, chefHat: true, chefHatHeight: 0.56,
+    hasLadle: true, ladleScale: 1.12, hasPotLid: true, hasSlashArc: true
+  });
+  scene.add(playerMesh.root);
+
+  const shieldAura = new THREE.Mesh(
+    new THREE.SphereGeometry(1.12, 18, 14, 0, Math.PI, 0, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0, side: THREE.DoubleSide })
+  );
+  shieldAura.position.set(0, 1.05, 0.35);
+  playerMesh.root.add(shieldAura);
+
+  // ====== 高精第一人称双臂 + 大勺/锅盖 Viewmodel（挂载在相机上） ======
+  const fp = createFirstPersonRig();
+  camera.add(fp.rig);
+
+  // ============================================================
+  // 全局状态
+  // ============================================================
+  const G = {
+    state: "title",
+    prevCombatState: "stage1",
+    cameraMode: "first", // first | shoulder | top
+    time: 0,
+    hitstop: 0,
+    shake: 0,
+    camTargetPos: new THREE.Vector3(0, 2.05, -11.45),
+    camTargetLook: new THREE.Vector3(0, 1.38, -9.2),
+    camCurrentLook: new THREE.Vector3(0, 1.38, -9.2),
+    vaultAnim: 0, // 脱离工位翻越出餐台的第一人称炫酷演出！
+
+    player: {
+      pos: new THREE.Vector3(0, 0, -11.35),
+      yaw: 0,      // 0 表示朝向 +Z（大堂方向），Math.PI 朝向 -Z（后厨）
+      pitch: -0.06,
+      rotY: 0,     // 角色身体朝向
+      hp: 100,
+      maxHp: 100,
+      speed: 7.4,
+      movingSpeed: 0,
+      invuln: 0,
+      dashTimer: 0,
+      dashCd: 0,
+      dashDir: new THREE.Vector3(0, 0, 1),
+      attackTimer: 0,
+      attackDur: 0.3,
+      attackCombo: 0,
+      comboResetTimer: 0,
+      hitDoneInSwing: false,
+      hasShield: false,
+      blocking: false,
+      blockBlend: 0,
+      blockStartTime: 0,
+      parryPulse: 0,
+      shieldOut: false,
+      throwAnim: 0,
+      throwCd: 0,
+      slowTimer: 0,
+      rageMode: false
+    },
+
+    stats: {
+      koCount: 0, parryCount: 0, salaryLost: 0,
+      stage1Cleared: 0, stage1Total: 13, allClearedUnlocked: false,
+      combo: 0, comboTimer: 0
+    },
+
+    cook: {
+      mode: "rice", heat: 28, heating: false, progress: 0,
+      vinegarCount: 0, tossAnim: 0, stirPhase: 0, vinegarAnim: 0,
+      serveReady: false, timer: 25,
+      waiterActor: null, custActor: null
+    },
+
+    dialogueQueue: [],
+    onDialogueDone: null,
+
+    enemies: [],
+    projectiles: [],
+    hazards: [],
+    particles: [],
+    flyingShield: null,
+
+    stage1MainCleared: false,
+    stage1GraceTimer: 0,
+    stage2Wave: 0,
+    activeBoss: null,
+    secretCallbackDone: false
+  };
+
+  // DOM 缓存
+  const $ = id => document.getElementById(id);
+  const ui = {
+    loading: $("loading-screen"), title: $("title-screen"),
+    btnCam: $("btn-cam"), crosshair: $("fps-crosshair"), lookHint: $("look-hint"),
+    cookHud: $("cooking-hud"), cookCard: $("cook-card"), cookDish: $("cook-dish-name"),
+    cookTimer: $("cook-timer-pill"), heatBar: $("heat-bar"), cookProgLabel: $("cook-prog-label"),
+    cookProgBar: $("cook-progress-bar"), cookProgPct: $("cook-prog-pct"), cookTip: $("cook-tip"),
+    btnToss: $("btn-toss"), btnHeat: $("btn-heat"), btnVinegar: $("btn-vinegar"), btnServe: $("btn-serve"),
+    combatHud: $("combat-hud"), hpText: $("hp-text"), hpBar: $("player-hp-bar"),
+    stageChip: $("stage-chip"), objText: $("objective-text"), secretBadge: $("secret-badge"),
+    bossPanel: $("boss-hp-panel"), bossName: $("boss-name"), bossPct: $("boss-hp-pct"), bossBar: $("boss-hp-bar"),
+    comboBox: $("combo-box"), comboNum: $("combo-num"), radarArrow: $("radar-arrow"),
+    btnAttack: $("btn-attack"), btnDash: $("btn-dash"), btnBlock: $("btn-block"), btnThrow: $("btn-throw"),
+    cdDash: $("cd-dash"), cdThrow: $("cd-throw"),
+    banner: $("stage-banner"), bannerKicker: $("banner-kicker"), bannerTitle: $("banner-title"), bannerSub: $("banner-sub"),
+    dlgBox: $("dialogue-box"), dlgSpeaker: $("dlg-speaker"), dlgMood: $("dlg-mood"), dlgText: $("dlg-text"), dlgBtn: $("dlg-btn"),
+    damageFlash: $("damage-flash"), rageVignette: $("rage-vignette"), policeStrobe: $("police-strobe"),
+    floatingTexts: $("floating-texts"),
+    result: $("result-screen"), resBadge: $("res-badge"), resTitle: $("res-title"), resDesc: $("res-desc"),
+    statKo: $("stat-ko"), statParry: $("stat-parry"), statSalary: $("stat-salary"), statClear: $("stat-clear"),
+    btnRetrySecret: $("btn-retry-secret"), btnRestart: $("btn-restart"), btnContinue: $("btn-continue")
+  };
+
+  const camLabels = { first: "🎥 第一人称", shoulder: "🎥 越肩视角", top: "🎥 上帝视角" };
+  function setCameraMode(mode, announce = false) {
+    G.cameraMode = mode;
+    ui.btnCam.textContent = camLabels[mode];
+    const combat = isCombatState();
+    ui.crosshair.classList.toggle("show", combat && mode === "first");
+    ui.lookHint.classList.toggle("show", combat && (mode === "first" || mode === "shoulder"));
+    if (announce) {
+      spawnFloatText(G.player.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), `切换至 ${camLabels[mode]}`, "#ffe066", 16);
+    }
+  }
+
+  ui.btnCam.addEventListener("click", () => {
+    sfx.init();
+    if (!isCombatState()) return;
+    const order = ["first", "shoulder", "top"];
+    const next = order[(order.indexOf(G.cameraMode) + 1) % order.length];
+    setCameraMode(next, true);
+  });
+
+  let bannerTimer = null;
+  function showBanner(kicker, title, sub, duration = 2200) {
+    ui.bannerKicker.textContent = kicker;
+    ui.bannerTitle.textContent = title;
+    ui.bannerSub.textContent = sub;
+    ui.banner.classList.add("show");
+    if (bannerTimer) clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => ui.banner.classList.remove("show"), duration);
+  }
+
+  function spawnFloatText(worldPos, text, color = "#ffd43b", size = 18) {
+    const v = worldPos.clone().project(camera);
+    if (v.z > 1) return; // 在相机背面不显示
+    const sx = (v.x * 0.5 + 0.5) * container.clientWidth;
+    const sy = (-v.y * 0.5 + 0.5) * container.clientHeight;
+    if (sx < -40 || sx > container.clientWidth + 40 || sy < -40 || sy > container.clientHeight + 40) return;
+    const el = document.createElement("div");
+    el.className = "float-msg";
+    el.textContent = text;
+    el.style.left = `${Math.max(36, Math.min(container.clientWidth - 36, sx))}px`;
+    el.style.top = `${Math.max(44, Math.min(container.clientHeight - 44, sy))}px`;
+    el.style.color = color; el.style.fontSize = `${size}px`;
+    ui.floatingTexts.appendChild(el);
+    setTimeout(() => el.remove(), 1050);
+  }
+
+  function spawnSalaryToast(amount, reason) {
+    G.stats.salaryLost += amount;
+    sfx.playSalaryCut();
+    const el = document.createElement("div");
+    el.className = "salary-toast";
+    el.textContent = `💸 ${reason}：扣除本月工资 ￥${amount}！`;
+    ui.floatingTexts.appendChild(el);
+    setTimeout(() => el.remove(), 1320);
+  }
+
+  function triggerDamageFlash() {
+    ui.damageFlash.style.opacity = "1";
+    setTimeout(() => { ui.damageFlash.style.opacity = "0"; }, 140);
+  }
+
+  function addCombo() {
+    G.stats.combo++; G.stats.comboTimer = 2.6;
+    ui.comboNum.textContent = G.stats.combo;
+    ui.comboBox.classList.add("show");
+  }
+
+  function spawnParticles(pos, color, count = 10, speed = 5.5, size = 0.14, gravity = 14) {
+    const geo = new THREE.SphereGeometry(size * 0.65, 6, 6);
+    const mat = new THREE.MeshBasicMaterial({ color });
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.copy(pos);
+      const ang = Math.random() * Math.PI * 2;
+      const spd = speed * (0.4 + Math.random() * 0.8);
+      m.userData = {
+        vx: Math.cos(ang) * spd, vy: speed * (0.45 + Math.random() * 0.7), vz: Math.sin(ang) * spd,
+        life: 0.35 + Math.random() * 0.35, maxLife: 0.7, gravity
+      };
+      scene.add(m); G.particles.push(m);
+    }
+  }
+
+  // 对话导演
+  function startDialogue(lines, onDone) {
+    G.dialogueQueue = lines.slice();
+    G.onDialogueDone = onDone;
+    ui.dlgBox.classList.add("show");
+    nextDialogue();
+  }
+  function nextDialogue() {
+    if (G.dialogueQueue.length === 0) {
+      ui.dlgBox.classList.remove("show");
+      const cb = G.onDialogueDone; G.onDialogueDone = null;
+      if (cb) cb();
+      return;
+    }
+    const line = G.dialogueQueue.shift();
+    ui.dlgSpeaker.textContent = line.speaker;
+    ui.dlgMood.textContent = line.mood || "剧情";
+    ui.dlgMood.style.background = line.moodBg || "#ff1e38";
+    ui.dlgText.textContent = line.text;
+    ui.dlgBtn.textContent = line.btn || (G.dialogueQueue.length ? "继续 ▶" : "开干！🔥");
+    if (line.onShow) line.onShow();
+  }
+  ui.dlgBtn.addEventListener("click", () => { sfx.init(); sfx.tone(520, 0.06, "triangle", 0.1); nextDialogue(); });
+
+  // ============================================================
+  // 输入系统：多点触控左摇杆 + 划屏自由转视角 + PC 键鼠
+  // ============================================================
+  const input = {
+    moveX: 0, moveZ: 0, keys: {},
+    joyId: null, joyOriginX: 0, joyOriginY: 0,
+    lookId: null, lookLastX: 0, lookLastY: 0, mouseLook: false
+  };
+
+  const joyZone = $("joystick-zone"), joyKnob = $("joystick-knob"), lookZone = $("look-zone");
+
+  function setJoyVisual(dx, dy) {
+    const maxR = 40, dist = Math.hypot(dx, dy), cl = Math.min(dist, maxR), ang = Math.atan2(dy, dx);
+    const cx = Math.cos(ang) * cl, cy = Math.sin(ang) * cl;
+    joyKnob.style.transform = `translate(calc(-50% + ${cx}px), calc(-50% + ${cy}px))`;
+    input.moveX = cx / maxR; input.moveZ = cy / maxR;
+  }
+  function resetJoy() {
+    input.joyId = null; joyKnob.style.transform = "translate(-50%, -50%)";
+    input.moveX = 0; input.moveZ = 0;
+  }
+
+  joyZone.addEventListener("touchstart", e => {
+    e.preventDefault(); sfx.init();
+    if (input.joyId !== null) return;
+    const t = e.changedTouches[0]; input.joyId = t.identifier;
+    const r = joyZone.getBoundingClientRect();
+    input.joyOriginX = r.left + r.width / 2; input.joyOriginY = r.top + r.height / 2;
+    setJoyVisual(t.clientX - input.joyOriginX, t.clientY - input.joyOriginY);
+  }, { passive: false });
+
+  // 划屏转视角（第一人称 & 越肩视角极其丝滑！）
+  lookZone.addEventListener("touchstart", e => {
+    if (!isCombatState() || G.cameraMode === "top") return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier !== input.joyId && input.lookId === null) {
+        input.lookId = t.identifier;
+        input.lookLastX = t.clientX; input.lookLastY = t.clientY;
+        break;
+      }
+    }
+  }, { passive: true });
+
+  window.addEventListener("touchmove", e => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === input.joyId) {
+        setJoyVisual(t.clientX - input.joyOriginX, t.clientY - input.joyOriginY);
+      } else if (t.identifier === input.lookId) {
+        const dx = t.clientX - input.lookLastX;
+        const dy = t.clientY - input.lookLastY;
+        input.lookLastX = t.clientX; input.lookLastY = t.clientY;
+        G.player.yaw -= dx * 0.0085;
+        G.player.pitch = Math.max(-0.42, Math.min(0.28, G.player.pitch - dy * 0.004));
+      }
+    }
+  }, { passive: false });
+
+  window.addEventListener("touchend", e => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const id = e.changedTouches[i].identifier;
+      if (id === input.joyId) resetJoy();
+      if (id === input.lookId) input.lookId = null;
+    }
+  });
+  window.addEventListener("touchcancel", () => { resetJoy(); input.lookId = null; });
+
+  // PC 鼠标拖动摇杆 & 拖动视角
+  let mouseJoy = false;
+  joyZone.addEventListener("mousedown", e => {
+    mouseJoy = true;
+    const r = joyZone.getBoundingClientRect();
+    input.joyOriginX = r.left + r.width / 2; input.joyOriginY = r.top + r.height / 2;
+    setJoyVisual(e.clientX - input.joyOriginX, e.clientY - input.joyOriginY);
+  });
+  lookZone.addEventListener("mousedown", e => {
+    if (!isCombatState() || G.cameraMode === "top") return;
+    input.mouseLook = true; input.lookLastX = e.clientX; input.lookLastY = e.clientY;
+  });
+  window.addEventListener("mousemove", e => {
+    if (mouseJoy) setJoyVisual(e.clientX - input.joyOriginX, e.clientY - input.joyOriginY);
+    if (input.mouseLook) {
+      const dx = e.clientX - input.lookLastX, dy = e.clientY - input.lookLastY;
+      input.lookLastX = e.clientX; input.lookLastY = e.clientY;
+      G.player.yaw -= dx * 0.0075;
+      G.player.pitch = Math.max(-0.42, Math.min(0.28, G.player.pitch - dy * 0.0035));
+    }
+  });
+  window.addEventListener("mouseup", () => {
+    if (mouseJoy) { mouseJoy = false; resetJoy(); }
+    input.mouseLook = false;
+  });
+
+  // 键盘控制
+  window.addEventListener("keydown", e => {
+    const k = e.key.toLowerCase();
+    input.keys[k] = true;
+    if (G.state === "cook_intro" || G.state === "cook_vinegar") {
+      if (k === " " || k === "j") { e.preventDefault(); doCookToss(); }
+      if (k === "w" || k === "k") G.cook.heating = true;
+      if (k === "e" || k === "l") doAddVinegar();
+      if (k === "enter" && G.cook.serveReady) doCookServe();
+      return;
+    }
+    if (G.state === "dialogue" && (k === " " || k === "enter")) { e.preventDefault(); nextDialogue(); return; }
+    if (isCombatState()) {
+      if (k === "j") doPlayerAttack();
+      if (k === "k") startPlayerBlock();
+      if (k === "l" || k === "f") doPlayerThrowShield();
+      if (k === " ") { e.preventDefault(); doPlayerDash(); }
+      if (k === "v") ui.btnCam.click();
+    }
+  });
+  window.addEventListener("keyup", e => {
+    const k = e.key.toLowerCase();
+    input.keys[k] = false;
+    if (k === "w" || k === "k") G.cook.heating = false;
+    if (k === "k") endPlayerBlock();
+  });
+
+  function bindPress(el, onDown, onUp) {
+    el.addEventListener("touchstart", e => { e.preventDefault(); sfx.init(); el.classList.add("pressed"); onDown(); }, { passive: false });
+    el.addEventListener("touchend", e => { e.preventDefault(); el.classList.remove("pressed"); if (onUp) onUp(); }, { passive: false });
+    el.addEventListener("mousedown", e => { e.preventDefault(); sfx.init(); el.classList.add("pressed"); onDown(); });
+    window.addEventListener("mouseup", () => { if (el.classList.contains("pressed")) { el.classList.remove("pressed"); if (onUp) onUp(); } });
+  }
+  bindPress(ui.btnAttack, () => doPlayerAttack());
+  bindPress(ui.btnDash, () => doPlayerDash());
+  bindPress(ui.btnBlock, () => startPlayerBlock(), () => endPlayerBlock());
+  bindPress(ui.btnThrow, () => doPlayerThrowShield());
+  bindPress(ui.btnToss, () => doCookToss());
+  bindPress(ui.btnVinegar, () => doAddVinegar());
+  bindPress(ui.btnHeat, () => { G.cook.heating = true; }, () => { G.cook.heating = false; });
+  ui.btnServe.addEventListener("click", () => { sfx.init(); doCookServe(); });
+  $("btn-mute").addEventListener("click", () => { sfx.init(); $("btn-mute").textContent = sfx.toggleMute() ? "🔇 音效: 关" : "🔊 音效: 开"; });
+
+  function isCombatState() {
+    return ["stage1", "stage2", "stage3_chef", "stage3_boss", "stage4_secret"].includes(G.state);
+  }
+
+  // ============================================================
+  // 6. 第一人称沉浸式炒菜小游戏（序章黄金蛋炒饭 & 西湖醋鱼回扣）
+  // ============================================================
+  function enterCookingMode(mode) {
+    G.cook.mode = mode;
+    G.cook.heat = 30; G.cook.heating = false; G.cook.progress = 0;
+    G.cook.vinegarCount = 0; G.cook.tossAnim = 0; G.cook.vinegarAnim = 0;
+    G.cook.serveReady = false; G.cook.timer = 25;
+
+    ui.combatHud.classList.remove("active");
+    ui.crosshair.classList.remove("show");
+    ui.lookHint.classList.remove("show");
+    ui.btnCam.style.display = "none";
+    ui.cookHud.classList.remove("hidden");
+    ui.btnServe.style.display = "none";
+
+    // 大厨站在灶台正后方，切换至第一人称掌勺双臂！
+    G.player.pos.set(0, 0, -11.35);
+    G.player.yaw = 0; G.player.rotY = 0;
+    G.player.blocking = false;
+    playerMesh.root.visible = false;
+    fp.rig.visible = true;
+    fp.fpShield.visible = false;
+
+    if (mode === "rice") {
+      G.state = "cook_intro";
+      ui.cookCard.classList.remove("vinegar-mode");
+      ui.cookDish.textContent = "🍚 第1单：黄金蛋炒饭";
+      ui.cookTimer.textContent = "😊 顾客满怀期待";
+      ui.cookProgLabel.textContent = "🍳 熟度";
+      ui.cookTip.textContent = "第一人称掌勺：按住【猛火】保绿区，连点【颠锅】炒香出锅！";
+      ui.btnVinegar.style.display = "none";
+      ui.btnServe.innerHTML = "✨ 完美出锅！<span>装盘递给顾客</span>";
+      world.fishGroup.visible = false;
+      world.riceParticles.forEach(p => { p.visible = true; });
+      sfx.setBGM("cozy");
+
+      clearAllEntities();
+      const waiter = spawnActor({
+        type: "waiter", name: "急躁服务员",
+        pos: new THREE.Vector3(-1.1, 0, -6.5),
+        hp: 45, shirt: 0xdc2626, pants: 0x111827, tie: 0xfef08a, hair: 0x1f2937, hasTray: true
+      });
+      waiter.mesh.root.rotation.y = Math.PI;
+      const cust = spawnActor({
+        type: "customer", name: "红温大哥",
+        pos: new THREE.Vector3(1.15, 0, -6.3),
+        hp: 55, shirt: 0x2563eb, pants: 0x1e293b, hair: 0x451a03
+      });
+      cust.mesh.root.rotation.y = Math.PI;
+      G.cook.waiterActor = waiter; G.cook.custActor = cust;
+    } else {
+      G.state = "cook_vinegar";
+      ui.cookCard.classList.add("vinegar-mode");
+      ui.cookDish.textContent = "🐟 终极加试：正宗西湖醋鱼";
+      ui.cookTimer.textContent = "⏱️ 剩余 25 秒";
+      ui.cookProgLabel.textContent = "🧪 酸爽度";
+      ui.cookTip.textContent = "狂点【狂倒陈醋】+【颠锅】+【猛火】，做出直冲天灵盖的西湖醋鱼！";
+      ui.btnVinegar.style.display = "flex";
+      ui.btnServe.innerHTML = "🐟 端出灵魂西湖醋鱼！<span>直接糊 Boss 脸上</span>";
+      world.fishGroup.visible = true;
+      world.riceParticles.forEach(p => { p.visible = false; });
+      sfx.setBGM("vinegar");
+
+      if (G.activeBoss) {
+        G.activeBoss.pos.set(0, 0, -6.1);
+        G.activeBoss.mesh.root.position.copy(G.activeBoss.pos);
+        G.activeBoss.mesh.root.rotation.y = Math.PI;
+      }
+    }
+
+    // 第一人称大厨黄金掌勺视角：完整展现双臂、大铁锅、猛火、调料瓶以及出餐口外面的服务员与顾客！
+    G.camTargetPos.set(0, 2.58, -12.18);
+    G.camTargetLook.set(0, 1.32, -9.25);
+  }
+
+  function doCookToss() {
+    if (G.state !== "cook_intro" && G.state !== "cook_vinegar") return;
+    sfx.playToss();
+    G.cook.tossAnim = 1.0;
+
+    if (G.cook.mode === "rice") {
+      world.riceParticles.forEach(p => { p.userData.vy = 2.9 + Math.random() * 2.2; });
+    } else {
+      world.fishGroup.userData.vy = 3.8;
+    }
+
+    const inSweet = G.cook.heat >= 38 && G.cook.heat <= 78;
+    const gain = G.cook.mode === "rice" ? (inSweet ? 14 : 7) : (inSweet ? 10 : 5);
+    G.cook.progress = Math.min(100, G.cook.progress + gain);
+    spawnParticles(new THREE.Vector3(0, 1.78, -10.1), G.cook.mode === "rice" ? 0xffd43b : 0xa855f7, 7, 2.9, 0.1, 9);
+    spawnFloatText(new THREE.Vector3(0, 2.0, -9.9), inSweet ? "🔥 丝滑颠锅!" : "🍳 翻炒!", inSweet ? "#4ade80" : "#ffd43b", 16);
+    checkCookReady();
+  }
+
+  function doAddVinegar() {
+    if (G.state !== "cook_vinegar") return;
+    sfx.playVinegar();
+    G.cook.vinegarCount++; G.cook.vinegarAnim = 1.0;
+    G.cook.progress = Math.min(100, G.cook.progress + 12);
+    spawnParticles(new THREE.Vector3(0.2, 1.8, -10.1), 0x7e22ce, 11, 3.2, 0.12, 12);
+    spawnFloatText(new THREE.Vector3(0.35, 2.1, -9.9), G.cook.vinegarCount >= 4 ? "☠️ 醋香直冲天灵盖!" : "🍶 咕嘟咕嘟倒陈醋!", "#e879f9", 16);
+    checkCookReady();
+  }
+
+  function checkCookReady() {
+    if (G.cook.progress >= 100 && !G.cook.serveReady) {
+      G.cook.serveReady = true;
+      ui.btnServe.style.display = "flex";
+      ui.cookTip.textContent = G.cook.mode === "rice"
+        ? "✨ 锅气十足！点击【完美出锅】递给顾客吧！"
+        : "☠️ 灵魂西湖醋鱼已完成！快端出去糊在评委脸上！";
+      sfx.playVictory();
+    }
+  }
+
+  function doCookServe() {
+    if (!G.cook.serveReady && G.cook.mode === "rice") return;
+    ui.cookHud.classList.add("hidden");
+    if (G.cook.mode === "rice") triggerRedFaceIncident();
+    else finishVinegarCallback(G.cook.progress >= 90);
+  }
+
+  // 序章红温转场演出（特写细致五官：变红、张大嘴吼叫、眉毛倒竖、头顶喷白烟！）
+  function triggerRedFaceIncident() {
+    G.state = "dialogue";
+    sfx.setBGM("none"); sfx.playRageAlarm(); G.shake = 0.45;
+    fp.rig.visible = false;
+
+    G.camTargetPos.set(0.1, 2.05, -8.5);
+    G.camTargetLook.set(0, 1.65, -6.4);
+
+    [G.cook.waiterActor, G.cook.custActor].forEach(a => {
+      if (!a) return;
+      a.redFaced = true;
+      a.mesh.skinMat.color.setHex(0xff2a2a);
+      a.mesh.leftBrow.rotation.z = Math.PI / 2 - 0.45;
+      a.mesh.rightBrow.rotation.z = Math.PI / 2 + 0.45;
+      a.mesh.mouthMesh.scale.set(1.5, 1.35, 0.7); // 张大嘴咆哮！
+      a.mesh.iconSprite.material.map = texRageIcon;
+      a.mesh.iconSprite.material.opacity = 1;
+      a.mesh.iconSprite.material.needsUpdate = true;
+    });
+
+    startDialogue([
+      {
+        speaker: "😡 红温服务员", mood: "极度红温 999°C",
+        text: "喂！！这盘蛋炒饭你居然炒了整整 5 秒钟？！顾客都要饿成干尸了！你是用脚在颠勺吗？！",
+        btn: "忍一忍，微笑服务..."
+      },
+      {
+        speaker: "🤬 暴躁差评顾客", mood: "血压爆表",
+        text: "太慢了！！退钱！差评！我要发抖音曝光你们黑店！后厨那个厨子给老子滚出来道歉！！",
+        btn: "（手中大铁勺开始剧烈颤抖...）",
+        onShow: () => { sfx.playRageAlarm(); G.shake = 0.6; }
+      },
+      {
+        speaker: "👨‍🍳 狂暴大厨（你）", mood: "理智值 -99999", moodBg: "#7c0a02",
+        text: "……老子辛辛苦苦猛火颠勺，你嫌慢三秒还要给差评？去他妈的五星好评！今日这把中华大铁勺——当剑使！！",
+        btn: "⚔️ 翻越出餐台！第一人称掀桌开战！！",
+        onShow: () => {
+          G.player.rageMode = true;
+          playerMesh.root.visible = true;
+          playerMesh.leftBrow.rotation.z = Math.PI / 2 - 0.42;
+          playerMesh.rightBrow.rotation.z = Math.PI / 2 + 0.42;
+          playerMesh.leftPupil.material.color.setHex(0xff1e38);
+          playerMesh.rightPupil.material.color.setHex(0xff1e38);
+          ui.rageVignette.style.opacity = "1";
+          G.camTargetPos.set(1.4, 2.0, -9.6);
+          G.camTargetLook.set(0, 1.6, -11.35);
+          sfx.playPotSlam(); G.shake = 0.8;
+        }
+      }
+    ], () => { startStage1(); });
+  }
+
+  function finishVinegarCallback(perfect) {
+    G.state = "dialogue";
+    fp.rig.visible = false;
+    G.camTargetPos.set(0.3, 2.25, -8.8);
+    G.camTargetLook.set(0, 1.8, -6.1);
+
+    const boss = G.activeBoss;
+    if (boss) {
+      spawnParticles(boss.pos.clone().add(new THREE.Vector3(0, 2.0, 0)), 0x7e22ce, 24, 6.2, 0.18, 12);
+      sfx.playGag(); G.shake = 0.7;
+      boss.mesh.skinMat.color.setHex(0x65a30d);
+      boss.mesh.mouthMesh.scale.set(1.6, 1.5, 0.8);
+      boss.mesh.iconSprite.material.map = texDizzyIcon;
+      boss.mesh.iconSprite.material.opacity = 1;
+      boss.mesh.iconSprite.material.needsUpdate = true;
+    }
+
+    startDialogue([
+      {
+        speaker: "👨‍🍳 狂暴大厨", mood: "灵魂投喂", moodBg: "#9333ea",
+        text: perfect ? "热腾腾的【特浓十倍陈醋·正宗西湖醋鱼】出锅了！给老子张嘴！！"
+                      : "时间不够？半生不熟的【黑暗生醋草鱼】更带劲！尝尝看吧！！",
+        btn: "塞进评委嘴里！🐟"
+      },
+      {
+        speaker: "🤢 米其林食神魔神", mood: "味蕾彻底崩塌", moodBg: "#15803d",
+        text: "呕——！！这直击天灵盖的土腥味……这酸到灵魂出窍的浓稠勾芡……啊！！我的米其林护盾碎了！！（疯狂干呕）",
+        btn: "趁他病要他命！切回越肩视角冲！！⚔️",
+        onShow: () => {
+          sfx.playGag(); G.shake = 0.65;
+          if (boss) {
+            const dmg = perfect ? Math.round(boss.maxHp * 0.26) : Math.round(boss.maxHp * 0.16);
+            boss.hp = Math.max(20, boss.hp - dmg);
+            boss.stunTimer = 5.5;
+            spawnFloatText(boss.pos.clone().add(new THREE.Vector3(0, 3.2, 0)), `🤢 西湖醋鱼暴击 -${dmg}!`, "#a3e635", 22);
+          }
+        }
+      }
+    ], () => {
+      G.state = "stage4_secret";
+      G.player.pos.set(0, 0, -3.5); G.player.yaw = 0; G.player.rotY = 0;
+      if (boss) boss.pos.set(0, 0, 2.2);
+      ui.combatHud.classList.add("active");
+      ui.btnCam.style.display = "flex";
+      ui.bossPanel.classList.add("show");
+      setCameraMode("shoulder");
+      sfx.setBGM("boss");
+      showBanner("味蕾破防！", "西湖醋鱼立大功", "Boss 陷入 5.5 秒呕吐大硬直，快全力输出！", 2400);
+    });
+  }
+
+  // ============================================================
+  // 7. 实体生成 & 玩家战斗（丝滑二段关节动作 + 多视角精准打击）
+  // ============================================================
+  function clearAllEntities() {
+    G.enemies.forEach(e => scene.remove(e.mesh.root)); G.enemies = [];
+    G.projectiles.forEach(p => scene.remove(p.mesh)); G.projectiles = [];
+    G.hazards.forEach(h => scene.remove(h.mesh)); G.hazards = [];
+    if (G.flyingShield) { scene.remove(G.flyingShield.mesh); G.flyingShield = null; G.player.shieldOut = false; }
+    G.activeBoss = null; ui.bossPanel.classList.remove("show");
+  }
+
+  function spawnActor(opts) {
+    const mesh = createDetailedCharacter(opts);
+    mesh.root.position.copy(opts.pos);
+    scene.add(mesh.root);
+    const actor = {
+      id: Math.random().toString(36).slice(2),
+      type: opts.type, name: opts.name || "路人",
+      isStage1Target: !!opts.isStage1Target, isHiddenTarget: !!opts.isHiddenTarget, isBoss: !!opts.isBoss,
+      mesh, pos: opts.pos.clone(), vel: new THREE.Vector3(), rotY: 0,
+      hp: opts.hp || 40, maxHp: opts.hp || 40, speed: opts.speed || 4.2,
+      radius: (opts.scale || 1) * 0.58,
+      state: opts.initialState || "idle", redFaced: !!opts.redFaced,
+      shootCd: 1.0 + Math.random() * 1.4, shootKick: 0,
+      skillCd: 2.2, skillIdx: 0, spinTimer: 0, stunTimer: 0, flashTimer: 0, deadTimer: 0,
+      hasShield: !!opts.hasRiotShield, shieldBroken: false,
+      animPhase: Math.random() * 10
+    };
+    G.enemies.push(actor);
+    return actor;
+  }
+
+  function doPlayerAttack() {
+    if (!isCombatState()) return;
+    const P = G.player;
+    if (P.attackTimer > 0.1 || P.blocking) return;
+
+    P.attackCombo = (P.attackCombo % 3) + 1;
+    P.attackDur = P.attackCombo === 3 ? 0.42 : 0.30;
+    P.attackTimer = P.attackDur;
+    P.comboResetTimer = 1.05;
+    P.hitDoneInSwing = false;
+
+    // 软锁定微调（手机竖屏第一人称/越肩超级顺手！）
+    const nearest = findNearestEnemy(P.pos, 6.2);
+    if (nearest) {
+      const targetAng = Math.atan2(nearest.pos.x - P.pos.x, nearest.pos.z - P.pos.z);
+      if (G.cameraMode === "top") {
+        P.rotY = targetAng;
+      } else {
+        // 第一人称/越肩时，只有敌人在前方 120° 内才温柔微调准星，避免突兀乱甩镜头
+        let diff = Math.atan2(Math.sin(targetAng - P.yaw), Math.cos(targetAng - P.yaw));
+        if (Math.abs(diff) < 1.15) {
+          P.yaw += diff * 0.65;
+        }
+        P.rotY = P.yaw;
+      }
+    }
+
+    const fwdAng = G.cameraMode === "top" ? P.rotY : P.yaw;
+    const lunge = P.attackCombo === 3 ? 0.72 : 0.38;
+    P.pos.x += Math.sin(fwdAng) * lunge;
+    P.pos.z += Math.cos(fwdAng) * lunge;
+    clampToBounds(P.pos);
+
+    sfx.playSlash(P.attackCombo);
+
+    const colors = [0xffd43b, 0xff922b, 0xff2a4b];
+    if (playerMesh.slashArc) {
+      playerMesh.slashArc.material.color.setHex(colors[P.attackCombo - 1]);
+      playerMesh.slashArc.material.opacity = 0.88;
+      playerMesh.slashArc.rotation.z = P.attackCombo === 2 ? Math.PI : 0;
+      playerMesh.slashArc.scale.setScalar(P.attackCombo === 3 ? 1.35 : 1.0);
+    }
+    if (fp.fpSlash) {
+      fp.fpSlash.material.color.setHex(colors[P.attackCombo - 1]);
+      fp.fpSlash.rotation.z = P.attackCombo === 1 ? -0.4 : P.attackCombo === 2 ? 2.4 : 1.0;
+    }
+  }
+
+  function doPlayerDash() {
+    if (!isCombatState()) return;
+    const P = G.player;
+    if (P.dashCd > 0 || P.dashTimer > 0) return;
+
+    const mv = getWorldMoveVector();
+    if (mv.lengthSq() > 0.04) {
+      P.dashDir.copy(mv).normalize();
+      if (G.cameraMode === "top") P.rotY = Math.atan2(P.dashDir.x, P.dashDir.z);
+    } else {
+      const a = G.cameraMode === "top" ? P.rotY : P.yaw;
+      P.dashDir.set(Math.sin(a), 0, Math.cos(a));
+    }
+    P.dashTimer = 0.22; P.dashCd = 0.75;
+    P.invuln = Math.max(P.invuln, 0.3);
+    sfx.playDash();
+    spawnParticles(P.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0x38bdf8, 8, 4.2, 0.14, 8);
+  }
+
+  function startPlayerBlock() {
+    if (!isCombatState() || !G.player.hasShield || G.player.shieldOut) return;
+    if (!G.player.blocking) {
+      G.player.blocking = true;
+      G.player.blockStartTime = G.time;
+      sfx.tone(540, 0.07, "triangle", 0.12, 720);
+    }
+  }
+  function endPlayerBlock() { G.player.blocking = false; }
+
+  function doPlayerThrowShield() {
+    if (!isCombatState() || !G.player.hasShield || G.player.shieldOut || G.player.throwCd > 0) return;
+    const P = G.player;
+    P.blocking = false; P.shieldOut = true; P.throwCd = 2.1; P.throwAnim = 1.0;
+    if (playerMesh.shieldMesh) playerMesh.shieldMesh.visible = false;
+    fp.fpShield.visible = false;
+
+    const a = G.cameraMode === "top" ? P.rotY : P.yaw;
+    let dir = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+    const nearest = findNearestEnemy(P.pos, 18);
+    if (nearest) {
+      const toN = new THREE.Vector3().subVectors(nearest.pos, P.pos).setY(0).normalize();
+      if (G.cameraMode === "top" || dir.dot(toN) > 0.2) {
+        dir.copy(toN);
+        if (G.cameraMode === "top") P.rotY = Math.atan2(dir.x, dir.z);
+      }
+    }
+
+    const lid = createDetailedPotLid(1.18);
+    lid.position.set(P.pos.x, 1.25, P.pos.z);
+    scene.add(lid);
+    G.flyingShield = { mesh: lid, pos: lid.position.clone(), dir, speed: 22, bouncesLeft: 5, returning: false, hitIds: new Set(), life: 2.6 };
+    sfx.playShieldThrow();
+    spawnFloatText(P.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), "🥏 美队飞盖!", "#60a5fa", 17);
+  }
+
+  function findNearestEnemy(fromPos, maxDist = 99, excludeSet = null) {
+    let best = null, bestD = maxDist;
+    for (const e of G.enemies) {
+      if (e.state === "dead_fly") continue;
+      if (excludeSet && excludeSet.has(e.id)) continue;
+      const d = fromPos.distanceTo(e.pos);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    return best;
+  }
+
+  // 根据当前视角把摇杆/WASD 输入转换为世界坐标移动方向！
+  function getWorldMoveVector() {
+    let sx = input.moveX; // 左负右正
+    let sy = input.moveZ; // 上负下正
+    if (input.keys["a"]) sx -= 1;
+    if (input.keys["d"]) sx += 1;
+    if (input.keys["w"] || input.keys["arrowup"]) sy -= 1;
+    if (input.keys["s"] || input.keys["arrowdown"]) sy += 1;
+    const len = Math.hypot(sx, sy);
+    if (len < 0.04) return new THREE.Vector3();
+    if (len > 1) { sx /= len; sy /= len; }
+
+    if (G.cameraMode === "top") {
+      // 上帝视角：上 = -Z，右 = +X
+      return new THREE.Vector3(sx, 0, sy);
+    } else {
+      // 第一人称 / 越肩视角：上 = 沿着 yaw 前进，右 = 沿右侧平移！
+      const fwdX = Math.sin(G.player.yaw);
+      const fwdZ = Math.cos(G.player.yaw);
+      const rightX = -fwdZ; // 朝向 (sin, cos) 时的屏幕右侧方向
+      const rightZ = fwdX;
+      return new THREE.Vector3(fwdX * (-sy) + rightX * sx, 0, fwdZ * (-sy) + rightZ * sx);
+    }
+  }
+
+  function clampToBounds(pos) {
+    pos.x = Math.max(world.bounds.minX, Math.min(world.bounds.maxX, pos.x));
+    pos.z = Math.max(world.bounds.minZ, Math.min(world.bounds.maxZ, pos.z));
+  }
+
+  function damageEnemy(e, dmg, knockDir, heavy = false, fromShield = false) {
+    if (e.state === "dead_fly") return;
+
+    if (e.hasShield && !e.shieldBroken) {
+      if (fromShield || heavy) {
+        e.shieldBroken = true;
+        if (e.mesh.riotShield) e.mesh.riotShield.visible = false;
+        spawnParticles(e.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x60a5fa, 14, 6, 0.16, 12);
+        spawnFloatText(e.pos.clone().add(new THREE.Vector3(0, 2.4, 0)), "💥 防暴盾碎了!", "#38bdf8", 18);
+      } else {
+        const toAttacker = knockDir.clone().negate();
+        const enemyFwd = new THREE.Vector3(Math.sin(e.rotY), 0, Math.cos(e.rotY));
+        if (enemyFwd.dot(toAttacker) > 0.25) {
+          sfx.playBlock(false);
+          spawnFloatText(e.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), "🛡️ 防暴盾格挡! 用飞盖/重斩破盾", "#93c5fd", 13);
+          dmg = Math.round(dmg * 0.25);
+        }
+      }
+    }
+
+    e.hp -= dmg; e.flashTimer = 0.14;
+    addCombo(); sfx.playHit(heavy);
+    G.hitstop = heavy ? 0.045 : 0.022;
+    G.shake = Math.max(G.shake, heavy ? 0.3 : 0.14);
+
+    spawnParticles(e.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), heavy ? 0xff5a1f : 0xffd43b, heavy ? 12 : 7, 6.5, 0.15, 14);
+    spawnFloatText(e.pos.clone().add(new THREE.Vector3(0, 2.15, 0)), heavy ? `💥 ${dmg}!` : `${dmg}`, heavy ? "#ff6b6b" : "#fef08a", heavy ? 21 : 16);
+
+    if (G.state === "stage1") {
+      G.enemies.forEach(other => {
+        if ((other.type === "customer" || other.type === "waiter") && other.state !== "dead_fly" && other.state !== "flee") {
+          other.state = "flee";
+          other.mesh.mouthMesh.scale.set(1.4, 1.4, 0.7);
+          other.mesh.iconSprite.material.map = texPanicIcon;
+          other.mesh.iconSprite.material.opacity = 1;
+          other.mesh.iconSprite.material.needsUpdate = true;
+        }
+      });
+    }
+
+    if (e.hp <= 0) {
+      killEnemy(e, knockDir);
+    } else if (!e.isBoss) {
+      e.vel.addScaledVector(knockDir, heavy ? 11 : 6);
+    } else if (e.type === "boss_secret" && !G.secretCallbackDone && e.hp <= e.maxHp * 0.5) {
+      G.secretCallbackDone = true;
+      triggerSecretBossVinegarCallback();
+    }
+  }
+
+  function killEnemy(e, knockDir) {
+    e.state = "dead_fly"; e.deadTimer = 0;
+    const dir = knockDir.clone().setY(0).normalize();
+    e.vel.set(dir.x * (12 + Math.random() * 5), 10 + Math.random() * 4, dir.z * (12 + Math.random() * 5));
+    sfx.playKnockFly(); G.stats.koCount++;
+    const screams = e.isHiddenTarget
+      ? ["别打我我删差评!", "再也不逃单了!", "主播下播了救命!"]
+      : (e.type === "cop" || e.type === "riot" || e.type === "swat")
+      ? ["请求支援!", "他是美队吗?!", "锅盖太硬了!"]
+      : ["五星好评!!", "别打脸啊!!", "我再也不催菜了!", "妈呀救命!"];
+    spawnFloatText(e.pos.clone().add(new THREE.Vector3(0, 2.3, 0)), screams[Math.floor(Math.random() * screams.length)], "#ffffff", 15);
+    if (e.isStage1Target) { G.stats.stage1Cleared++; updateStage1ProgressUI(); }
+    if (e.isBoss) onBossDefeated(e);
+  }
+
+  function damagePlayer(dmg, sourcePos, opts = {}) {
+    const P = G.player;
+    if (P.invuln > 0 || !isCombatState()) return false;
+    if (P.blocking && !opts.unblockable) {
+      const perfect = (G.time - P.blockStartTime) <= 0.42;
+      sfx.playBlock(perfect); G.stats.parryCount++;
+      P.parryPulse = 1.0;
+      G.shake = Math.max(G.shake, perfect ? 0.3 : 0.14);
+      spawnParticles(P.pos.clone().add(new THREE.Vector3(0, 1.25, 0)), perfect ? 0xfacc15 : 0x60a5fa, 12, 6, 0.14, 10);
+      spawnFloatText(P.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), perfect ? "⚡ 完美锅盖弹反!" : "🛡️ 叮! 锅盖挡下", perfect ? "#facc15" : "#38bdf8", perfect ? 20 : 15);
+      if (perfect && opts.reflectable && sourcePos) {
+        const dir = new THREE.Vector3().subVectors(sourcePos, P.pos).setY(0).normalize();
+        spawnProjectile({ pos: P.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), dir, speed: 24, dmg: 48, fromPlayer: true, color: 0xfacc15, radius: 0.42 });
+      }
+      return false;
+    }
+
+    P.hp = Math.max(0, P.hp - dmg); P.invuln = 0.55;
+    triggerDamageFlash(); G.shake = Math.max(G.shake, 0.32); sfx.playHit(true);
+    spawnFloatText(P.pos.clone().add(new THREE.Vector3(0, 2.1, 0)), `-${dmg}`, "#ff4d6d", 18);
+    if (opts.salaryAmount) spawnSalaryToast(opts.salaryAmount, opts.salaryReason || "绩效扣款");
+    if (opts.slow) { P.slowTimer = 2.4; spawnFloatText(P.pos.clone().add(new THREE.Vector3(0, 2.5, 0)), "🫓 被画大饼减速了!", "#fbbf24", 15); }
+    if (P.hp <= 0) triggerGameOver();
+    return true;
+  }
+
+  function checkPropKnock(center, radius, impulse = 9) {
+    for (const p of world.props) {
+      const dx = p.position.x - center.x, dz = p.position.z - center.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < radius + p.userData.radius) {
+        const nx = dist > 0.01 ? dx / dist : 1, nz = dist > 0.01 ? dz / dist : 0;
+        p.userData.vx = nx * impulse; p.userData.vz = nz * impulse;
+        p.userData.vy = 4.2 + Math.random() * 2.5;
+        p.userData.rx = (Math.random() - 0.5) * 9; p.userData.rz = (Math.random() - 0.5) * 9;
+        p.userData.knocked = true;
+      }
+    }
+  }
+
+  // 弹幕 & Boss 3D 陷阱
+  function spawnProjectile(opts) {
+    let mesh;
+    if (opts.kind === "salary") {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.08), new THREE.MeshBasicMaterial({ map: salaryTextures[Math.floor(Math.random() * salaryTextures.length)] }));
+    } else if (opts.kind === "fireball") {
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(opts.radius || 0.36, 12, 10), new THREE.MeshBasicMaterial({ color: 0xff5a1f }));
+    } else {
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(opts.radius || 0.22, 10, 8), new THREE.MeshBasicMaterial({ color: opts.color || 0xfef08a }));
+    }
+    mesh.position.copy(opts.pos); scene.add(mesh);
+    G.projectiles.push({
+      mesh, pos: opts.pos.clone(), dir: opts.dir.clone().setY(0).normalize(),
+      speed: opts.speed || 13, dmg: opts.dmg || 12, radius: opts.radius || 0.38,
+      fromPlayer: !!opts.fromPlayer, sourcePos: opts.sourcePos ? opts.sourcePos.clone() : opts.pos.clone(),
+      kind: opts.kind || "bullet", salaryAmount: opts.salaryAmount || 0, salaryReason: opts.salaryReason || "", life: opts.life || 3.2
+    });
+  }
+
+  function spawnGiantPotHazard(targetPos, delay = 1.15) {
+    const group = new THREE.Group(); group.position.set(targetPos.x, 0.04, targetPos.z);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 2.7, 32), new THREE.MeshBasicMaterial({ color: 0xff1e38, transparent: true, opacity: 0.45, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(2.65, 32), new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.24, side: THREE.DoubleSide }));
+    fill.rotation.x = -Math.PI / 2; fill.scale.setScalar(0.05);
+    const pot = createGiantPotMesh(1.05); pot.position.set(0, 18, 0); pot.rotation.x = Math.PI;
+    group.add(ring, fill, pot); scene.add(group);
+    G.hazards.push({ kind: "giant_pot", mesh: group, ring, fill, pot, pos: targetPos.clone(), radius: 2.75, timer: 0, delay, slammed: false, duration: delay + 1.4 });
+  }
+
+  function spawnBigPieHazard(targetPos, delay = 1.0) {
+    const group = new THREE.Group(); group.position.set(targetPos.x, 0.05, targetPos.z);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 2.5, 28), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.45, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    const pie = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.45, 0.35, 28), new THREE.MeshStandardMaterial({ map: pieTexture, roughness: 0.6 }));
+    pie.position.y = 14; group.add(ring, pie); scene.add(group);
+    G.hazards.push({ kind: "big_pie", mesh: group, ring, pie, pos: targetPos.clone(), radius: 2.45, timer: 0, delay, slammed: false, duration: delay + 4.2 });
+  }
+
+  function spawnBossLaser(originPos, startAngle) {
+    const group = new THREE.Group(); group.position.set(originPos.x, 1.15, originPos.z);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 14), new THREE.MeshBasicMaterial({ color: 0xff0044, transparent: true, opacity: 0.85 }));
+    beam.position.z = 7;
+    const core = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 14), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    core.position.z = 7; group.add(beam, core); group.rotation.y = startAngle; scene.add(group);
+    G.hazards.push({ kind: "kpi_laser", mesh: group, pos: originPos.clone(), angle: startAngle, sweepSpeed: 1.05, timer: 0, delay: 0.55, duration: 2.4, hitTick: 0 });
+  }
+
+  // ============================================================
+  // 8. 关卡流转（Stage 1~2 默认第一人称；Boss 战自动切越肩视角！）
+  // ============================================================
+  function updateStage1ProgressUI() {
+    const cleared = G.stats.stage1Cleared, total = G.stats.stage1Total;
+    ui.secretBadge.textContent = G.stats.allClearedUnlocked ? "🏆 全清解锁隐藏Boss" : `全清 ${cleared}/${total}`;
+    if (cleared >= total && !G.stats.allClearedUnlocked) {
+      G.stats.allClearedUnlocked = true;
+      ui.secretBadge.classList.add("unlocked");
+      ui.secretBadge.textContent = "🏆 全清解锁隐藏Boss";
+      sfx.playVictory();
+      showBanner("隐藏印记觉醒！", "斩草除根 · 100%全清", "餐厅无一漏网！击败所有常规Boss后将触发真·隐藏Boss！", 3000);
+    }
+  }
+
+  function startStage1() {
+    G.state = "stage1"; G.prevCombatState = "stage1";
+    G.stage1MainCleared = false; G.stage1GraceTimer = 0;
+    G.stats.stage1Cleared = 0; G.stats.allClearedUnlocked = false;
+    ui.secretBadge.classList.remove("unlocked");
+
+    // 帅气跃出工位：直接落地大堂并触发第一人称跳起落地震感！
+    G.player.pos.set(0, 0, -5.6);
+    G.player.yaw = 0; G.player.pitch = -0.05; G.player.rotY = 0;
+    G.player.hp = G.player.maxHp; G.player.hasShield = false;
+    G.vaultAnim = 1.0;
+
+    if (playerMesh.shieldMesh) playerMesh.shieldMesh.visible = false;
+    fp.fpShield.visible = false;
+    ui.btnBlock.classList.add("locked"); ui.btnThrow.classList.add("locked");
+    ui.combatHud.classList.add("active"); ui.btnCam.style.display = "flex";
+    setCameraMode("first"); // 脱离工位默认第一人称！
+
+    ui.stageChip.textContent = "第一关 · 第一人称掀桌";
+    ui.objText.textContent = "🎯 划屏转向+摇杆追击！揍飞所有顾客与角落藏匿者";
+    sfx.setBGM("battle");
+
+    if (G.cook.waiterActor) { G.cook.waiterActor.isStage1Target = true; G.cook.waiterActor.state = "taunt"; }
+    if (G.cook.custActor) { G.cook.custActor.isStage1Target = true; G.cook.custActor.state = "taunt"; }
+
+    const mainSpawns = [
+      { pos: [-5.5, 0, -2.5], type: "customer", name: "干饭大叔", shirt: 0x10b981, hair: 0x111827 },
+      { pos: [5.8, 0, -2.2],  type: "waiter",   name: "摸鱼服务员", shirt: 0xdc2626, tie: 0xfef08a, hair: 0x3f2305, hasTray: true },
+      { pos: [-6.2, 0, 3.8],  type: "customer", name: "催菜大妈", shirt: 0xec4899, hair: 0x451a03, ponytail: true },
+      { pos: [1.8, 0, 3.6],   type: "customer", name: "手机低头族", shirt: 0x6366f1, hair: 0x1f2937 },
+      { pos: [7.2, 0, 4.2],   type: "customer", name: "拼桌老兄", shirt: 0xf59e0b, hair: 0x27272a },
+      { pos: [-3.5, 0, 9.2],  type: "waiter",   name: "传菜小哥", shirt: 0xdc2626, tie: 0xffffff, hair: 0x111827, hasTray: true },
+      { pos: [4.2, 0, 9.5],   type: "customer", name: "暴躁食客", shirt: 0x0ea5e9, hair: 0x3b2f2f },
+      { pos: [0.2, 0, 11.4],  type: "customer", name: "准备溜走哥", shirt: 0x84cc16, hair: 0x1e1b4b }
+    ];
+    mainSpawns.forEach(s => {
+      spawnActor({
+        type: s.type, name: s.name, pos: new THREE.Vector3(s.pos[0], 0, s.pos[2]),
+        hp: 42, speed: 4.5, shirt: s.shirt, tie: s.tie, hair: s.hair,
+        hasTray: s.hasTray, ponytail: s.ponytail, isStage1Target: true, initialState: "idle"
+      });
+    });
+
+    const hiddenSpawns = [
+      { pos: [-11.5, 0, 10.6], name: "厕所差评老哥", shirt: 0x7c3aed, hair: 0x0f172a },
+      { pos: [11.3, 0, 12.6],  name: "偷拍探店网红", shirt: 0xf43f5e, sunglasses: true, hair: 0xfacc15, ponytail: true },
+      { pos: [-11.4, 0, -12.6], name: "后厨逃单老哥", shirt: 0x14b8a6, hair: 0x334155 }
+    ];
+    hiddenSpawns.forEach(h => {
+      const a = spawnActor({
+        type: "hidden", name: h.name, pos: new THREE.Vector3(h.pos[0], 0, h.pos[2]),
+        hp: 36, speed: 4.8, shirt: h.shirt, sunglasses: h.sunglasses, hair: h.hair, ponytail: h.ponytail,
+        isStage1Target: true, isHiddenTarget: true, initialState: "hide"
+      });
+      a.mesh.iconSprite.material.map = texHideIcon;
+      a.mesh.iconSprite.material.opacity = 1;
+      a.mesh.iconSprite.material.needsUpdate = true;
+    });
+
+    G.stats.stage1Total = 13; updateStage1ProgressUI();
+    showBanner("STAGE 1", "第一人称 · 大勺剑圣", "滑屏转视角追击逃窜顾客！顶部可随时切换第一人称/越肩/上帝视角！", 2800);
+  }
+
+  function startStage2() {
+    G.state = "dialogue"; G.prevCombatState = "stage2";
+    ui.policeStrobe.classList.add("active");
+    sfx.playSiren(); G.shake = 0.4;
+    fp.rig.visible = false;
+    G.camTargetPos.set(0, 5.2, 8.8); G.camTargetLook.set(0, 1.5, 14.5);
+
+    startDialogue([
+      {
+        speaker: "🚓 特警小队", mood: "警笛大作", moodBg: "#1d4ed8",
+        text: "里面那个拿炒菜勺的听着！你已经被重重包围了！立刻放下大铁勺举手投降！！",
+        btn: "切，正好还缺个副手神装..."
+      },
+      {
+        speaker: "👨‍🍳 狂暴大厨", mood: "获得美队锅盖！", moodBg: "#0284c7",
+        text: "顺手抄起灶台上的【祖传铸铁大锅盖】！按住【锅盖盾】挡/弹子弹，点【美队飞盖】回旋扫倒一片特警！！",
+        btn: "🛡️ 装备锅盖！迎战警方！",
+        onShow: () => {
+          G.player.hasShield = true;
+          if (playerMesh.shieldMesh) playerMesh.shieldMesh.visible = true;
+          fp.fpShield.visible = true;
+          ui.btnBlock.classList.remove("locked"); ui.btnThrow.classList.remove("locked");
+          sfx.playBlock(true);
+        }
+      }
+    ], () => {
+      G.state = "stage2"; G.stage2Wave = 1;
+      G.player.hp = Math.min(G.player.maxHp, G.player.hp + 35);
+      G.player.yaw = 0; // 正面朝向餐厅大门迎战警察！
+      ui.stageChip.textContent = "第二关 · 美队锅盖";
+      ui.objText.textContent = "🛡️ 按住【锅盖盾】弹反子弹 · 【美队飞盖】破防暴盾！";
+      setCameraMode(G.cameraMode);
+      spawnPoliceWave(1);
+      showBanner("STAGE 2", "特警空降 · 美队锅盖", "第一人称左手举盾硬刚枪林弹雨！", 2500);
+    });
+  }
+
+  function spawnPoliceWave(wave) {
+    sfx.playSiren();
+    if (wave === 1) {
+      for (let i = 0; i < 3; i++) {
+        spawnActor({ type: "cop", name: "持枪巡警", pos: new THREE.Vector3(-4 + i * 4, 0, 13.5), hp: 58, speed: 3.6, shirt: 0x1e3a8a, pants: 0x0f172a, policeHat: true, policeVest: true, hasGun: true, initialState: "chase" });
+      }
+      spawnActor({ type: "riot", name: "防暴盾警", pos: new THREE.Vector3(0, 0, 12.2), hp: 85, speed: 3.1, shirt: 0x172554, pants: 0x090d16, policeHat: true, policeVest: true, hasRiotShield: true, initialState: "chase" });
+    } else {
+      for (let i = 0; i < 2; i++) {
+        spawnActor({ type: "cop", name: "狙击特警", pos: new THREE.Vector3(-5 + i * 10, 0, 13.5), hp: 65, speed: 3.8, shirt: 0x1e3a8a, pants: 0x0f172a, policeHat: true, policeVest: true, hasGun: true, initialState: "chase" });
+        spawnActor({ type: "riot", name: "重装防暴警", pos: new THREE.Vector3(-2.5 + i * 5, 0, 12.4), hp: 90, speed: 3.2, shirt: 0x172554, pants: 0x090d16, policeHat: true, policeVest: true, hasRiotShield: true, initialState: "chase" });
+      }
+      spawnActor({ type: "swat", name: "特警队长", pos: new THREE.Vector3(0, 0, 13.8), scale: 1.22, hp: 135, speed: 3.7, shirt: 0x0f172a, pants: 0x020617, policeHat: true, policeVest: true, sunglasses: true, hasGun: true, initialState: "chase" });
+      showBanner("POLICE WAVE 2", "特警队长亲临！", "小心三连扇形弹幕，完美举盾可弹反秒杀！", 2200);
+    }
+  }
+
+  function startBossChef() {
+    G.state = "dialogue"; G.prevCombatState = "stage3_chef";
+    ui.policeStrobe.classList.remove("active");
+    world.policeLightRed.intensity = 0; world.policeLightBlue.intensity = 0;
+    G.player.hp = Math.min(G.player.maxHp, G.player.hp + 55);
+    fp.rig.visible = false; playerMesh.root.visible = true;
+
+    const boss = spawnActor({
+      type: "boss_chef", name: "🔥 狂暴厨师长 · 铁锅宗师",
+      pos: new THREE.Vector3(0, 0, -4.5), scale: 1.72, hp: 420, speed: 4.3,
+      shirt: 0xfff7ed, pants: 0x1c1917, apron: 0x991b1b, chefJacket: true, scarfColor: 0xfacc15,
+      chefHat: true, chefHatHeight: 0.78, hatGoldBand: true, mustache: true, angry: true,
+      hasLadle: true, dualLadle: true, backPot: true, isBoss: true, initialState: "chase"
+    });
+    G.activeBoss = boss;
+    G.player.pos.set(0, 0, 4.8); G.player.yaw = Math.PI; G.player.rotY = Math.PI;
+    G.camTargetPos.set(0, 5.4, 2.2); G.camTargetLook.set(0, 2.2, -4.5);
+    sfx.playPotSlam(); G.shake = 0.55;
+
+    startDialogue([
+      {
+        speaker: "🔥 狂暴厨师长", mood: "BOSS 1 登场", moodBg: "#c2410c",
+        text: "逆徒！！老子教了你三年颠勺，没教你拿锅盖把特警全削了！今天让你见识什么叫真正的——【如来神锅】！！",
+        btn: "师父，时代变了！切换越肩视角迎战！🔥"
+      }
+    ], () => {
+      G.state = "stage3_chef";
+      setCameraMode("shoulder"); // 打 Boss 自动切换电影感越肩视角（也可随时点顶部切上帝视角）！
+      ui.stageChip.textContent = "BOSS 1 · 厨师长";
+      ui.objText.textContent = "🔥 翻滚躲避【天降巨锅】，顶部可随时切上帝视角！";
+      ui.bossPanel.classList.add("show"); ui.bossName.textContent = boss.name;
+      sfx.setBGM("boss");
+      showBanner("BOSS BATTLE 1", "中华铁锅宗师 · 厨师长", "已切换至【越肩视角】，点右上角可切【上帝视角】！", 2600);
+    });
+  }
+
+  function startBossOwner() {
+    G.state = "dialogue"; G.prevCombatState = "stage3_boss";
+    G.player.hp = Math.min(G.player.maxHp, G.player.hp + 60);
+    fp.rig.visible = false; playerMesh.root.visible = true;
+
+    const boss = spawnActor({
+      type: "boss_owner", name: "💸 黑心餐厅老板 · 资本之怒",
+      pos: new THREE.Vector3(0, 0, -4.2), scale: 1.62, hp: 480, speed: 4.5,
+      shirt: 0x9f1239, pants: 0x18181b, tie: 0xfacc15, goldChain: true, sunglasses: true,
+      hair: 0x111111, angry: true, isBoss: true, initialState: "chase"
+    });
+    G.activeBoss = boss;
+    G.player.pos.set(0, 0, 5.2); G.player.yaw = Math.PI; G.player.rotY = Math.PI;
+    G.camTargetPos.set(0, 5.2, 2.4); G.camTargetLook.set(0, 2.1, -4.2);
+    sfx.playSalaryCut(); G.shake = 0.45;
+
+    startDialogue([
+      {
+        speaker: "💸 黑心餐厅老板", mood: "BOSS 2 · 扣薪警告", moodBg: "#be123c",
+        text: "好小子！把客人打跑、把警察削飞、连厨师长都干趴了！今晚损失全从你工资里扣！吃我【扣薪罚单暴雨】和【年终大饼】！！",
+        btn: "老板，这班老子不上了！⚔️"
+      }
+    ], () => {
+      G.state = "stage3_boss";
+      setCameraMode("shoulder");
+      ui.stageChip.textContent = "BOSS 2 · 黑心老板";
+      ui.objText.textContent = "💸 挡住【扣工资罚单】、躲开【画大饼】与【KPI激光】！";
+      ui.bossPanel.classList.add("show"); ui.bossName.textContent = boss.name;
+      sfx.setBGM("boss");
+      showBanner("BOSS BATTLE 2", "资本家之怒 · 黑心老板", "小心被扣光工资与画大饼减速！", 2400);
+    });
+  }
+
+  function startSecretBoss() {
+    clearAllEntities();
+    G.state = "dialogue"; G.prevCombatState = "stage4_secret"; G.secretCallbackDone = false;
+    G.player.hp = G.player.maxHp; G.player.hasShield = true;
+    if (playerMesh.shieldMesh) playerMesh.shieldMesh.visible = true;
+    fp.fpShield.visible = true; fp.rig.visible = false; playerMesh.root.visible = true;
+    ui.btnBlock.classList.remove("locked"); ui.btnThrow.classList.remove("locked");
+    ui.combatHud.classList.add("active"); ui.btnCam.style.display = "flex";
+    ui.result.classList.add("hidden");
+
+    const boss = spawnActor({
+      type: "boss_secret", name: "👑 隐藏BOSS · 米其林五星食神魔神",
+      pos: new THREE.Vector3(0, 0, -4.2), scale: 1.88, hp: 660, speed: 4.8,
+      shirt: 0x3b0764, pants: 0x0f172a, goldChain: true, cape: 0xdc2626, sunglasses: true,
+      chefHat: true, chefHatHeight: 0.9, hatGoldBand: true, emperorHat: true, emperorHalo: true,
+      backPot: true, hasLadle: true, ladleScale: 1.32, angry: true, isBoss: true, initialState: "chase"
+    });
+    G.activeBoss = boss;
+    G.player.pos.set(0, 0, 5.4); G.player.yaw = Math.PI; G.player.rotY = Math.PI;
+    G.camTargetPos.set(0, 5.8, 2.8); G.camTargetLook.set(0, 2.5, -4.2);
+    sfx.playPotSlam(); G.shake = 0.85;
+
+    startDialogue([
+      {
+        speaker: "⚡ 系统警报", mood: "隐藏关触发！", moodBg: "#9333ea",
+        text: "检测到你细致清理了餐厅每一个角落的漏网之鱼……美食界终极裁决者已破顶降临！！",
+        btn: "谁敢挡我升职加薪？！"
+      },
+      {
+        speaker: "👑 米其林食神魔神", mood: "真·隐藏 BOSS", moodBg: "#7e22ce",
+        text: "荒谬！粗鲁！连躲在厕所门边的差评老哥你都不放过！吾融合铁锅、资本与警界之力，今日必将你终生禁厨！！",
+        btn: "来吧！大勺与锅盖奉陪到底！🔥"
+      }
+    ], () => {
+      G.state = "stage4_secret";
+      setCameraMode("shoulder");
+      ui.stageChip.textContent = "隐藏关 · 食神魔神";
+      ui.objText.textContent = "👑 击败终极食神魔神！（半血触发神秘加试！）";
+      ui.bossPanel.classList.add("show"); ui.bossName.textContent = boss.name;
+      sfx.setBGM("boss");
+      showBanner("SECRET BOSS", "米其林五星食神魔神", "集厨师长、黑心老板、特警绝技于一身的终极存在！", 2800);
+    });
+  }
+
+  function triggerSecretBossVinegarCallback() {
+    G.projectiles.forEach(p => scene.remove(p.mesh)); G.projectiles = [];
+    G.hazards.forEach(h => scene.remove(h.mesh)); G.hazards = [];
+    G.state = "dialogue"; sfx.playRageAlarm(); G.shake = 0.65;
+    startDialogue([
+      {
+        speaker: "👑 米其林食神魔神", mood: "中场暂停！", moodBg: "#9333ea",
+        text: "够了！！光靠大勺砍人算什么厨师？！想让我承认你，现在立刻滚回灶台——用第一人称给我现场炒一道【正宗西湖醋鱼】！！",
+        btn: "好啊，让你尝尝我的灵魂手艺！🐟"
+      }
+    ], () => { enterCookingMode("vinegar"); });
+  }
+
+  function onBossDefeated(boss) {
+    G.projectiles.forEach(p => scene.remove(p.mesh)); G.projectiles = [];
+    G.hazards.forEach(h => scene.remove(h.mesh)); G.hazards = [];
+    ui.bossPanel.classList.remove("show"); sfx.playVictory();
+    if (boss.type === "boss_chef") setTimeout(() => { if (G.state === "stage3_chef") startBossOwner(); }, 1700);
+    else if (boss.type === "boss_owner") setTimeout(() => {
+      if (G.state !== "stage3_boss") return;
+      if (G.stats.allClearedUnlocked) startSecretBoss(); else showVictoryScreen(false);
+    }, 1700);
+    else if (boss.type === "boss_secret") setTimeout(() => showVictoryScreen(true), 1700);
+  }
+
+  function triggerGameOver() {
+    G.state = "gameover"; sfx.setBGM("none");
+    ui.combatHud.classList.remove("active"); ui.crosshair.classList.remove("show"); ui.btnCam.style.display = "none";
+    ui.result.classList.remove("hidden");
+    ui.resBadge.textContent = "💀 厨神翻车"; ui.resBadge.style.background = "#dc2626";
+    ui.resTitle.textContent = "被抬出大排档了...";
+    ui.resDesc.textContent = "别灰心！按住【锅盖盾】挡子弹、用【翻滚】躲天降大锅，原地复活再掀一次桌！";
+    fillResultStats(); ui.btnContinue.style.display = "block"; ui.btnRetrySecret.style.display = "none";
+  }
+
+  function showVictoryScreen(trueEnding) {
+    G.state = "victory"; sfx.setBGM("cozy");
+    ui.combatHud.classList.remove("active"); ui.crosshair.classList.remove("show"); ui.btnCam.style.display = "none";
+    ui.result.classList.remove("hidden"); fillResultStats(); ui.btnContinue.style.display = "none";
+    if (trueEnding) {
+      ui.resBadge.textContent = "👑 真结局 · 隐藏关制霸";
+      ui.resBadge.style.background = "linear-gradient(90deg, #9333ea, #ec4899)";
+      ui.resTitle.textContent = "米其林十星·大排档唯一真神";
+      ui.resDesc.textContent = "你用一把大铁勺、一只美队锅盖和一盘直冲天灵盖的【正宗西湖醋鱼】，彻底征服了美食界！隐藏评委含泪跪授十星荣誉，升职加薪申请已光速通过！";
+      ui.btnRetrySecret.style.display = "none";
+    } else {
+      ui.resBadge.textContent = "🏆 普通结局达成"; ui.resBadge.style.background = "#d97706";
+      ui.resTitle.textContent = "狂暴大排档霸主";
+      ui.resDesc.textContent = `你干翻了顾客、特警、厨师长与黑心老板！不过第一关还有漏网之鱼（全清 ${G.stats.stage1Cleared}/${G.stats.stage1Total}）。细致清理角落里的每一个人，即可引出【隐藏食神Boss】和西湖醋鱼加试！`;
+      ui.btnRetrySecret.style.display = "block";
+    }
+  }
+
+  function fillResultStats() {
+    ui.statKo.textContent = G.stats.koCount;
+    ui.statParry.textContent = G.stats.parryCount;
+    ui.statSalary.textContent = `￥${G.stats.salaryLost}`;
+    ui.statClear.textContent = `${G.stats.stage1Cleared}/${G.stats.stage1Total}`;
+  }
+
+  function resetFullGame() {
+    clearAllEntities();
+    world.props.forEach(p => {
+      p.rotation.set(0, 0, 0);
+      p.position.y = p.userData.radius > 1 ? 0 : 0;
+      p.userData.vx = p.userData.vy = p.userData.vz = 0; p.userData.knocked = false;
+    });
+    G.player.hp = G.player.maxHp; G.player.invuln = 0; G.player.rageMode = false;
+    G.player.hasShield = false; G.player.blocking = false; G.player.shieldOut = false; G.player.slowTimer = 0;
+    playerMesh.leftBrow.rotation.z = Math.PI / 2 - 0.04;
+    playerMesh.rightBrow.rotation.z = Math.PI / 2 + 0.04;
+    playerMesh.leftPupil.material.color.setHex(0x111111);
+    playerMesh.rightPupil.material.color.setHex(0x111111);
+    if (playerMesh.shieldMesh) playerMesh.shieldMesh.visible = false;
+    fp.fpShield.visible = false;
+
+    G.stats.koCount = 0; G.stats.parryCount = 0; G.stats.salaryLost = 0;
+    G.stats.stage1Cleared = 0; G.stats.allClearedUnlocked = false; G.stats.combo = 0;
+    ui.rageVignette.style.opacity = "0"; ui.policeStrobe.classList.remove("active");
+    world.policeLightRed.intensity = 0; world.policeLightBlue.intensity = 0;
+    ui.result.classList.add("hidden"); ui.title.classList.add("hidden"); ui.comboBox.classList.remove("show");
+    enterCookingMode("rice");
+  }
+
+  $("btn-start").addEventListener("click", () => { sfx.init(); resetFullGame(); });
+  ui.btnRestart.addEventListener("click", () => { sfx.init(); resetFullGame(); });
+  ui.btnRetrySecret.addEventListener("click", () => { sfx.init(); startSecretBoss(); });
+  ui.btnContinue.addEventListener("click", () => {
+    sfx.init(); ui.result.classList.add("hidden");
+    G.player.hp = G.player.maxHp; G.player.invuln = 1.8;
+    G.state = G.prevCombatState; ui.combatHud.classList.add("active"); ui.btnCam.style.display = "flex";
+    setCameraMode(G.cameraMode);
+    if (G.activeBoss && G.activeBoss.hp > 0) ui.bossPanel.classList.add("show");
+    sfx.setBGM(G.activeBoss ? "boss" : "battle");
+    showBanner("厨神再起！", "满血复活！", "刚才只是颠勺闪了腰，继续干！", 1800);
+  });
+
+  // ============================================================
+  // 9. 丝滑动画驱动系统（第一人称双臂 + 第三人称二段骨骼）
+  // ============================================================
+  function animateFirstPersonCooking(dt) {
+    const C = G.cook;
+    C.stirPhase += dt * (C.heating ? 7.5 : 4.2);
+
+    // 左手：紧握大铁锅手柄，颠锅时真实上提+前送+回拉！（竖屏黄金可见区）
+    const lift = C.tossAnim > 0 ? Math.sin(C.tossAnim * Math.PI) : 0;
+    const thrust = C.tossAnim > 0 ? Math.sin(C.tossAnim * Math.PI * 2) * 0.08 : 0;
+    fp.leftArm.position.set(-0.23, -0.18 + lift * 0.14, -0.58 - thrust);
+    fp.leftArm.rotation.set(0.14 + lift * 0.36, 0.22, -0.12);
+    fp.leftHand.rotation.set(lift * 0.25, 0, 0);
+
+    // 右手：持大铁勺在锅内丝滑划圆翻炒 + 颠锅配合翻腕舀料！
+    const stirX = Math.cos(C.stirPhase) * 0.075;
+    const stirZ = Math.sin(C.stirPhase) * 0.07;
+    const vKick = C.vinegarAnim > 0 ? Math.sin(C.vinegarAnim * Math.PI) : 0;
+    fp.rightArm.position.set(0.24 + stirX, -0.16 + lift * 0.13 + vKick * 0.12, -0.56 + stirZ);
+    fp.rightArm.rotation.set(0.18 + lift * 0.42, -0.22 + Math.sin(C.stirPhase) * 0.22, 0.12 + Math.cos(C.stirPhase) * 0.18);
+    fp.rightHand.rotation.set(-0.22 - lift * 0.48, 0, Math.sin(C.stirPhase) * 0.35);
+    fp.fpSlash.material.opacity = 0;
+  }
+
+  function animateFirstPersonCombat(dt) {
+    const P = G.player;
+    const bob = P.movingSpeed > 0.2 ? Math.sin(G.time * 13) * 0.028 : Math.sin(G.time * 2.6) * 0.009;
+    const sway = P.movingSpeed > 0.2 ? Math.cos(G.time * 6.5) * 0.025 : 0;
+
+    // 右手：丝滑三段大勺剑法动画（蓄力前摇 -> 爆发劈砍 -> 惯性回弹！）
+    if (P.attackTimer > 0) {
+      const prog = 1 - P.attackTimer / P.attackDur;
+      if (P.attackCombo === 1) {
+        // 第1段：右斜袈裟斩（右上高举 -> 左下猛扫）
+        const w = prog < 0.25 ? prog / 0.25 : 1;
+        const s = prog < 0.25 ? 0 : Math.min(1, (prog - 0.25) / 0.42);
+        const r = prog > 0.67 ? (prog - 0.67) / 0.33 : 0;
+        const e = Math.sin(s * Math.PI * 0.5);
+        fp.rightArm.position.set(0.26 + w * 0.16 - e * 0.64 + r * 0.48, -0.20 + w * 0.24 - e * 0.20 + r * 0.04, -0.54 - e * 0.22 + r * 0.20);
+        fp.rightArm.rotation.set(0.22 + w * 0.48 - e * 1.05 + r * 0.55, -w * 0.35 + e * 1.35 - r * 1.0, -w * 0.4 + e * 1.45 - r * 1.05);
+        fp.fpSlash.material.opacity = prog > 0.22 && prog < 0.72 ? (1 - (prog - 0.22) / 0.5) * 0.85 : 0;
+      } else if (P.attackCombo === 2) {
+        // 第2段：左反手撩斩（左下蓄力 -> 右上挑斩）
+        const s = prog < 0.2 ? 0 : Math.min(1, (prog - 0.2) / 0.45);
+        const r = prog > 0.65 ? (prog - 0.65) / 0.35 : 0;
+        const e = Math.sin(s * Math.PI * 0.5);
+        fp.rightArm.position.set(-0.22 + e * 0.68 - r * 0.20, -0.32 + e * 0.36 - r * 0.22, -0.58 - e * 0.16 + r * 0.20);
+        fp.rightArm.rotation.set(-0.2 + e * 0.85 - r * 0.5, 0.95 - e * 1.55 + r * 0.6, 1.15 - e * 1.85 + r * 0.7);
+        fp.fpSlash.material.opacity = prog > 0.18 && prog < 0.7 ? (1 - (prog - 0.18) / 0.52) * 0.85 : 0;
+      } else {
+        // 第3段：双手高举泰山压顶重劈！
+        const up = prog < 0.32 ? Math.sin((prog / 0.32) * Math.PI * 0.5) : 1;
+        const slam = prog < 0.32 ? 0 : Math.min(1, (prog - 0.32) / 0.32);
+        const rec = prog > 0.64 ? (prog - 0.64) / 0.36 : 0;
+        fp.rightArm.position.set(0.14 - up * 0.14 + rec * 0.26, -0.14 + up * 0.44 - slam * 0.62 + rec * 0.14, -0.54 + up * 0.10 - slam * 0.30 + rec * 0.20);
+        fp.rightArm.rotation.set(0.28 + up * 1.05 - slam * 2.25 + rec * 0.95, 0.08, 0.05);
+        fp.fpSlash.material.opacity = prog > 0.32 && prog < 0.76 ? (1 - (prog - 0.32) / 0.44) * 0.95 : 0;
+      }
+    } else {
+      fp.rightArm.position.lerp(new THREE.Vector3(0.26 + sway, -0.20 + bob, -0.54), Math.min(1, dt * 14));
+      fp.rightArm.rotation.set(0.08 + bob * 1.5, -0.06, 0.04);
+      fp.fpSlash.material.opacity = 0;
+    }
+
+    // 左手：美队锅盖举盾 / 完美弹反前推 / 飞盖甩臂动画！
+    P.blockBlend += ((P.blocking && P.hasShield && !P.shieldOut ? 1 : 0) - P.blockBlend) * Math.min(1, dt * 15);
+    P.parryPulse = Math.max(0, P.parryPulse - dt * 5);
+    P.throwAnim = Math.max(0, P.throwAnim - dt * 3.8);
+
+    fp.fpShield.visible = P.hasShield && !P.shieldOut;
+    if (P.throwAnim > 0) {
+      const th = Math.sin(P.throwAnim * Math.PI);
+      fp.leftArm.position.set(-0.18 + th * 0.42, -0.16 + th * 0.1, -0.54 - th * 0.26);
+      fp.leftArm.rotation.set(0.1, -0.85 * th, 0.35 * th);
+    } else {
+      const b = P.blockBlend;
+      const pKick = Math.sin(P.parryPulse * Math.PI) * 0.16;
+      fp.leftArm.position.set(-0.27 - sway + b * 0.24, -0.22 - bob + b * 0.18, -0.56 - b * 0.10 - pKick);
+      fp.leftArm.rotation.set(b * 0.18, b * 0.78, -b * 0.22);
+    }
+  }
+
+  // 第三人称高精大厨二段关节动作（越肩/上帝视角）
+  function animateThirdPersonPlayer(dt, moving) {
+    const P = G.player;
+    const swing = Math.sin(G.time * 14);
+    const cosS = Math.cos(G.time * 14);
+
+    // 双腿自然步态（大腿摆动 + 膝盖后屈！）
+    if (moving) {
+      playerMesh.leftLeg.hip.rotation.x = swing * 0.72;
+      playerMesh.leftLeg.knee.rotation.x = Math.max(0, -cosS) * 0.75;
+      playerMesh.rightLeg.hip.rotation.x = -swing * 0.72;
+      playerMesh.rightLeg.knee.rotation.x = Math.max(0, cosS) * 0.75;
+      playerMesh.bodyPivot.position.y = Math.abs(swing) * 0.08;
+    } else {
+      playerMesh.leftLeg.hip.rotation.x *= 0.8; playerMesh.leftLeg.knee.rotation.x *= 0.8;
+      playerMesh.rightLeg.hip.rotation.x *= 0.8; playerMesh.rightLeg.knee.rotation.x *= 0.8;
+      playerMesh.bodyPivot.position.y = Math.sin(G.time * 3) * 0.02;
+    }
+
+    // 右臂：三连大勺剑法（肩 + 肘 + 腕 + 躯干扭转！）
+    if (P.attackTimer > 0) {
+      const prog = 1 - P.attackTimer / P.attackDur;
+      if (P.attackCombo === 3) {
+        const up = prog < 0.3 ? prog / 0.3 : 1;
+        const slam = prog < 0.3 ? 0 : Math.min(1, (prog - 0.3) / 0.35);
+        playerMesh.rightArm.shoulderPivot.rotation.set(-2.5 * up + slam * 2.8, 0, 0.2);
+        playerMesh.rightArm.elbowPivot.rotation.set(-0.6 * up + slam * 0.45, 0, 0);
+        playerMesh.bodyPivot.rotation.y = 0;
+      } else {
+        const dir = P.attackCombo === 2 ? -1 : 1;
+        const sw = (prog - 0.45) * 3.2 * dir;
+        playerMesh.rightArm.shoulderPivot.rotation.set(-1.25, sw, -0.35 * dir);
+        playerMesh.rightArm.elbowPivot.rotation.set(-0.45, 0, 0);
+        playerMesh.bodyPivot.rotation.y = sw * 0.32;
+      }
+      if (playerMesh.slashArc) playerMesh.slashArc.material.opacity = Math.max(0, (1 - prog) * 0.9);
+    } else {
+      playerMesh.bodyPivot.rotation.y *= 0.8;
+      playerMesh.rightArm.shoulderPivot.rotation.set(moving ? -swing * 0.65 : -0.18, 0, -0.12);
+      playerMesh.rightArm.elbowPivot.rotation.set(moving ? -0.55 : -0.35, 0, 0);
+      if (playerMesh.slashArc) playerMesh.slashArc.material.opacity = 0;
+    }
+
+    // 左臂：举锅盖盾 / 甩飞盖
+    if (P.blocking && P.hasShield && !P.shieldOut) {
+      playerMesh.leftArm.shoulderPivot.rotation.set(-1.35, 0.55, 0.15);
+      playerMesh.leftArm.elbowPivot.rotation.set(-0.65, 0, 0);
+      shieldAura.material.opacity = 0.26 + Math.sin(G.time * 18) * 0.08;
+    } else if (P.throwAnim > 0) {
+      const th = Math.sin(P.throwAnim * Math.PI);
+      playerMesh.leftArm.shoulderPivot.rotation.set(-1.2, -0.8 * th, 0.6);
+      playerMesh.leftArm.elbowPivot.rotation.set(-0.2, 0, 0);
+      shieldAura.material.opacity = 0;
+    } else {
+      playerMesh.leftArm.shoulderPivot.rotation.set(moving ? swing * 0.65 : -0.12, 0, 0.12);
+      playerMesh.leftArm.elbowPivot.rotation.set(moving ? -0.55 : -0.3, 0, 0);
+      shieldAura.material.opacity = 0;
+    }
+  }
+
+  // ============================================================
+  // 10. 主循环 Update & Render
+  // ============================================================
+  let lastTime = performance.now();
+
+  function updateCooking(dt) {
+    const C = G.cook;
+    if (C.heating) { C.heat = Math.min(100, C.heat + 52 * dt); if (Math.random() < 0.25) sfx.playSizzle(); }
+    else { C.heat = Math.max(8, C.heat - 24 * dt); }
+
+    if (C.heat >= 40 && C.heat <= 78 && C.progress < 100) {
+      C.progress = Math.min(100, C.progress + (C.mode === "rice" ? 5.5 : 3.5) * dt);
+      checkCookReady();
+    }
+    ui.heatBar.style.width = `${C.heat.toFixed(0)}%`;
+    ui.cookProgBar.style.width = `${C.progress.toFixed(0)}%`;
+    ui.cookProgPct.textContent = `${Math.floor(C.progress)}%`;
+
+    const fScale = 0.45 + (C.heat / 100) * 1.15;
+    world.flameMesh.scale.set(fScale, fScale * (0.9 + Math.sin(G.time * 24) * 0.15), fScale);
+    world.flameInner.scale.set(fScale, fScale * (0.95 + Math.cos(G.time * 28) * 0.15), fScale);
+    world.stoveLight.intensity = 1.1 + (C.heat / 100) * 2.3;
+
+    if (C.tossAnim > 0) {
+      C.tossAnim = Math.max(0, C.tossAnim - dt * 4.2);
+      const lift = Math.sin(C.tossAnim * Math.PI);
+      world.wokGroup.position.y = 1.32 + lift * 0.42;
+      world.wokGroup.position.z = lift * 0.12;
+      world.wokGroup.rotation.x = -lift * 0.34;
+    } else {
+      world.wokGroup.position.set(0, 1.32, 0);
+      world.wokGroup.rotation.x = 0;
+    }
+
+    animateFirstPersonCooking(dt);
+
+    if (C.mode === "rice") {
+      world.riceParticles.forEach(p => {
+        if (p.userData.vy !== 0 || p.position.y > 0.08) {
+          p.position.y += p.userData.vy * dt; p.userData.vy -= 11 * dt;
+          p.rotation.x += p.userData.rotSpd * dt; p.rotation.y += p.userData.rotSpd * dt;
+          if (p.position.y < 0.05) { p.position.y = 0.05; p.userData.vy = 0; }
+        }
+      });
+      if (C.progress > 45) {
+        ui.cookTimer.textContent = C.progress > 78 ? "😠 顾客开始急了..." : "😐 顾客在看手表";
+        if (C.waiterActor) C.waiterActor.mesh.bodyPivot.position.y = Math.abs(Math.sin(G.time * 12)) * 0.12;
+      }
+    } else {
+      C.timer = Math.max(0, C.timer - dt);
+      ui.cookTimer.textContent = `⏱️ 剩余 ${Math.ceil(C.timer)} 秒`;
+      if (world.fishGroup.userData.vy) {
+        world.fishGroup.position.y += world.fishGroup.userData.vy * dt;
+        world.fishGroup.rotation.z += 11 * dt;
+        world.fishGroup.userData.vy -= 12 * dt;
+        if (world.fishGroup.position.y <= 0.16) { world.fishGroup.position.y = 0.16; world.fishGroup.rotation.z = 0; world.fishGroup.userData.vy = 0; }
+      }
+      if (C.vinegarAnim > 0) {
+        C.vinegarAnim = Math.max(0, C.vinegarAnim - dt * 3.5);
+        const tilt = Math.sin(C.vinegarAnim * Math.PI);
+        world.vinegarBottle.position.set(1.28 - tilt * 0.85, 1.05 + tilt * 0.95, -0.1);
+        world.vinegarBottle.rotation.z = tilt * 1.9;
+      } else {
+        world.vinegarBottle.position.set(1.28, 1.05, -0.1); world.vinegarBottle.rotation.z = 0;
+      }
+      if (C.timer <= 0) finishVinegarCallback(C.progress >= 75);
+    }
+  }
+
+  function updatePlayer(dt) {
+    const P = G.player;
+    P.invuln = Math.max(0, P.invuln - dt);
+    P.dashCd = Math.max(0, P.dashCd - dt);
+    P.throwCd = Math.max(0, P.throwCd - dt);
+    P.slowTimer = Math.max(0, P.slowTimer - dt);
+    P.comboResetTimer = Math.max(0, P.comboResetTimer - dt);
+    if (P.comboResetTimer <= 0) P.attackCombo = 0;
+
+    // PC 键盘 Q/E 或 左/右方向键顺滑转视角
+    if (G.cameraMode !== "top") {
+      if (input.keys["q"] || input.keys["arrowleft"]) P.yaw += 2.6 * dt;
+      if (input.keys["e"] || input.keys["arrowright"]) P.yaw -= 2.6 * dt;
+    }
+
+    if (P.dashCd > 0) { ui.cdDash.classList.add("active"); ui.cdDash.textContent = P.dashCd.toFixed(1); }
+    else ui.cdDash.classList.remove("active");
+    if (P.throwCd > 0 && P.hasShield) { ui.cdThrow.classList.add("active"); ui.cdThrow.textContent = P.throwCd.toFixed(1); }
+    else ui.cdThrow.classList.remove("active");
+
+    let moving = false;
+    P.movingSpeed = 0;
+    if (P.dashTimer > 0) {
+      P.dashTimer -= dt;
+      P.pos.addScaledVector(P.dashDir, 19.5 * dt);
+      moving = true; P.movingSpeed = 1;
+      playerMesh.bodyPivot.rotation.x = 0.42;
+      checkPropKnock(P.pos, 0.9, 10);
+    } else {
+      playerMesh.bodyPivot.rotation.x = 0;
+      const mv = getWorldMoveVector();
+      if (mv.lengthSq() > 0.01) {
+        moving = true; P.movingSpeed = mv.length();
+        let spd = P.speed;
+        if (P.blocking) spd *= 0.5;
+        if (P.slowTimer > 0) spd *= 0.55;
+        P.pos.addScaledVector(mv, spd * dt);
+        if (G.cameraMode === "top" && P.attackTimer <= 0) {
+          P.rotY = Math.atan2(mv.x, mv.z);
+        }
+        checkPropKnock(P.pos, 0.72, 6);
+      }
+      if (G.cameraMode !== "top") P.rotY = P.yaw;
+    }
+    clampToBounds(P.pos);
+
+    // 挥勺攻击命中判定
+    if (P.attackTimer > 0) {
+      P.attackTimer -= dt;
+      const prog = 1 - P.attackTimer / P.attackDur;
+      if (!P.hitDoneInSwing && prog >= 0.3) {
+        P.hitDoneInSwing = true;
+        const reach = P.attackCombo === 3 ? 3.45 : 2.95;
+        const dmg = P.attackCombo === 3 ? 36 : P.attackCombo === 2 ? 25 : 22;
+        const heavy = P.attackCombo === 3;
+        const fwdAng = G.cameraMode === "top" ? P.rotY : P.yaw;
+        const fwd = new THREE.Vector3(Math.sin(fwdAng), 0, Math.cos(fwdAng));
+
+        checkPropKnock(P.pos.clone().addScaledVector(fwd, 1.4), 2.1, heavy ? 14 : 9);
+        for (const e of G.enemies) {
+          if (e.state === "dead_fly") continue;
+          const toE = new THREE.Vector3().subVectors(e.pos, P.pos).setY(0);
+          const dist = toE.length();
+          if (dist <= reach + e.radius) {
+            const dir = dist > 0.01 ? toE.clone().normalize() : fwd.clone();
+            if (dist < 1.5 || fwd.dot(dir) > -0.15) damageEnemy(e, dmg, dir, heavy, false);
+          }
+        }
+      }
+    }
+
+    // 根据视角显隐第一人称双臂 vs 第三人称完整大厨模型
+    const isFp = G.cameraMode === "first";
+    fp.rig.visible = isFp;
+    playerMesh.root.visible = !isFp;
+
+    if (isFp) animateFirstPersonCombat(dt);
+    else animateThirdPersonPlayer(dt, moving);
+
+    playerMesh.root.position.copy(P.pos);
+    playerMesh.root.rotation.y = P.rotY;
+    ui.hpText.textContent = `${Math.ceil(P.hp)} / ${P.maxHp}`;
+    ui.hpBar.style.width = `${(P.hp / P.maxHp) * 100}%`;
+  }
+
+  function updateFlyingShield(dt) {
+    const fs = G.flyingShield; if (!fs) return;
+    fs.life -= dt; fs.mesh.rotation.y += 22 * dt;
+    if (!fs.returning) {
+      fs.pos.addScaledVector(fs.dir, fs.speed * dt);
+      if (fs.pos.x < world.bounds.minX || fs.pos.x > world.bounds.maxX || fs.pos.z < world.bounds.minZ || fs.pos.z > world.bounds.maxZ || fs.life < 1.1) {
+        fs.returning = true;
+      }
+      for (const e of G.enemies) {
+        if (e.state === "dead_fly" || fs.hitIds.has(e.id)) continue;
+        if (Math.hypot(fs.pos.x - e.pos.x, fs.pos.z - e.pos.z) < 1.15 + e.radius) {
+          fs.hitIds.add(e.id); damageEnemy(e, 42, fs.dir, true, true);
+          sfx.playBlock(true); spawnParticles(fs.pos, 0x60a5fa, 10, 6, 0.14, 10);
+          fs.bouncesLeft--;
+          if (fs.bouncesLeft > 0) {
+            const next = findNearestEnemy(fs.pos, 14, fs.hitIds);
+            if (next) fs.dir.subVectors(next.pos, fs.pos).setY(0).normalize(); else fs.returning = true;
+          } else fs.returning = true;
+          break;
+        }
+      }
+    } else {
+      const toP = new THREE.Vector3().subVectors(G.player.pos, fs.pos).setY(0);
+      if (toP.length() < 1.2 || fs.life <= -1.2) {
+        scene.remove(fs.mesh); G.flyingShield = null; G.player.shieldOut = false;
+        if (playerMesh.shieldMesh && G.player.hasShield) playerMesh.shieldMesh.visible = true;
+        if (G.player.hasShield) fp.fpShield.visible = true;
+        G.player.parryPulse = 0.6;
+        sfx.tone(660, 0.08, "triangle", 0.14, 880);
+        return;
+      }
+      fs.pos.addScaledVector(toP.normalize(), 26 * dt);
+    }
+    fs.mesh.position.copy(fs.pos);
+  }
+
+  function updateEnemies(dt) {
+    const P = G.player;
+    for (let i = G.enemies.length - 1; i >= 0; i--) {
+      const e = G.enemies[i];
+      e.animPhase += dt * 11;
+      if (e.mesh.orbitHalo) e.mesh.orbitHalo.rotation.z += dt * 1.8;
+
+      const baseScale = e.type === "boss_secret" ? 1.88 : e.type === "boss_chef" ? 1.72 : e.type === "boss_owner" ? 1.62 : e.type === "swat" ? 1.22 : 1;
+      if (e.flashTimer > 0) { e.flashTimer -= dt; e.mesh.root.scale.setScalar(baseScale * (1 + e.flashTimer * 0.55)); }
+      else e.mesh.root.scale.setScalar(baseScale);
+
+      if (e.state === "dead_fly") {
+        e.deadTimer += dt; e.pos.addScaledVector(e.vel, dt); e.vel.y -= 26 * dt;
+        if (e.pos.y < 0) { e.pos.y = 0; e.vel.y = Math.abs(e.vel.y) * 0.32; e.vel.x *= 0.68; e.vel.z *= 0.68; }
+        e.mesh.root.position.copy(e.pos);
+        e.mesh.bodyPivot.rotation.x += 10 * dt; e.mesh.bodyPivot.rotation.z += 7 * dt;
+        if (e.deadTimer > 1.75) { scene.remove(e.mesh.root); G.enemies.splice(i, 1); }
+        continue;
+      }
+
+      if (!isCombatState()) {
+        if (e.redFaced) {
+          e.mesh.headGroup.scale.setScalar(1.06 + Math.sin(G.time * 24) * 0.07);
+          e.mesh.mouthMesh.scale.y = 0.9 + Math.abs(Math.sin(G.time * 18)) * 0.85;
+          e.mesh.rightArm.shoulderPivot.rotation.set(-1.35 + Math.sin(G.time * 18) * 0.25, 0, 0);
+          e.mesh.rightArm.elbowPivot.rotation.x = -0.35;
+          if (Math.random() < 0.2) spawnParticles(e.pos.clone().add(new THREE.Vector3(0, 2.25, 0)), 0xffffff, 1, 1.8, 0.12, -4);
+        }
+        continue;
+      }
+
+      if (e.stunTimer > 0) {
+        e.stunTimer -= dt;
+        e.mesh.bodyPivot.rotation.z = Math.sin(G.time * 16) * 0.2;
+        e.mesh.headGroup.rotation.x = 0.35;
+        if (e.stunTimer <= 0) { e.mesh.bodyPivot.rotation.z = 0; e.mesh.headGroup.rotation.x = 0; e.mesh.iconSprite.material.opacity = 0; }
+        continue;
+      }
+
+      if (e.vel.lengthSq() > 0.05) { e.pos.addScaledVector(e.vel, dt); e.vel.multiplyScalar(Math.pow(0.05, dt)); }
+
+      const toP = new THREE.Vector3().subVectors(P.pos, e.pos).setY(0);
+      const dist = toP.length();
+      const dirToP = dist > 0.01 ? toP.clone().normalize() : new THREE.Vector3(0, 0, 1);
+      let moved = false;
+
+      if (e.type === "customer" || e.type === "waiter") {
+        if (e.state === "flee") {
+          const away = dirToP.clone().negate();
+          if (Math.abs(e.pos.x) > 10.5) away.x -= Math.sign(e.pos.x) * 1.2;
+          if (Math.abs(e.pos.z) > 12.2) away.z -= Math.sign(e.pos.z) * 1.2;
+          away.normalize();
+          e.pos.addScaledVector(away, e.speed * dt);
+          e.rotY = Math.atan2(away.x, away.z); moved = true;
+          // 惊恐举起双手奔逃动画！
+          e.mesh.leftArm.shoulderPivot.rotation.set(-2.6 + Math.sin(e.animPhase) * 0.3, 0, 0.35);
+          e.mesh.rightArm.shoulderPivot.rotation.set(-2.6 - Math.sin(e.animPhase) * 0.3, 0, -0.35);
+          e.mesh.leftArm.elbowPivot.rotation.x = -0.5; e.mesh.rightArm.elbowPivot.rotation.x = -0.5;
+        } else if (e.state === "taunt" && dist > 1.8) {
+          e.pos.addScaledVector(dirToP, e.speed * 0.65 * dt);
+          e.rotY = Math.atan2(dirToP.x, dirToP.z); moved = true;
+        }
+      } else if (e.type === "hidden") {
+        if (dist < 6.0) {
+          const away = dirToP.clone().negate();
+          e.pos.addScaledVector(away, e.speed * 0.9 * dt);
+          e.rotY = Math.atan2(away.x, away.z); moved = true;
+          e.mesh.leftArm.shoulderPivot.rotation.set(-2.5, 0, 0.3);
+          e.mesh.rightArm.shoulderPivot.rotation.set(-2.5, 0, -0.3);
+        } else {
+          e.mesh.bodyPivot.rotation.z = Math.sin(G.time * 22) * 0.08;
+        }
+      } else if (e.type === "cop" || e.type === "swat") {
+        e.rotY = Math.atan2(dirToP.x, dirToP.z);
+        if (dist > 8.5) { e.pos.addScaledVector(dirToP, e.speed * dt); moved = true; }
+        else if (dist < 4.5) { e.pos.addScaledVector(dirToP, -e.speed * 0.65 * dt); moved = true; }
+        e.shootKick = Math.max(0, e.shootKick - dt * 6);
+        e.mesh.rightArm.shoulderPivot.rotation.set(-1.48 - e.shootKick * 0.45, 0, 0);
+        e.mesh.rightArm.elbowPivot.rotation.x = -0.15;
+        e.shootCd -= dt;
+        if (e.shootCd <= 0 && dist < 16) {
+          e.shootCd = e.type === "swat" ? 1.55 : 1.95; e.shootKick = 1.0; sfx.playGunshot();
+          (e.type === "swat" ? [-0.22, 0, 0.22] : [0]).forEach(ang => {
+            const d2 = dirToP.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), ang);
+            spawnProjectile({ pos: e.pos.clone().add(new THREE.Vector3(0, 1.25, 0)), dir: d2, speed: 13.5, dmg: e.type === "swat" ? 13 : 10, sourcePos: e.pos, color: 0xfef08a });
+          });
+        }
+      } else if (e.type === "riot") {
+        e.rotY = Math.atan2(dirToP.x, dirToP.z);
+        e.mesh.leftArm.shoulderPivot.rotation.set(-1.25, 0.45, 0); e.mesh.leftArm.elbowPivot.rotation.x = -0.5;
+        if (dist > 1.65) { e.pos.addScaledVector(dirToP, e.speed * dt); moved = true; }
+        else damagePlayer(12, e.pos, { reflectable: false });
+      } else if (e.isBoss) {
+        updateBossAI(e, dt, dist, dirToP); moved = true;
+      }
+
+      clampToBounds(e.pos);
+      e.mesh.root.position.copy(e.pos);
+      if (e.spinTimer <= 0) e.mesh.root.rotation.y = e.rotY;
+
+      // 二段腿部自然步态
+      const sw = Math.sin(e.animPhase), cs = Math.cos(e.animPhase);
+      if (moved) {
+        e.mesh.leftLeg.hip.rotation.x = sw * 0.7; e.mesh.leftLeg.knee.rotation.x = Math.max(0, -cs) * 0.7;
+        e.mesh.rightLeg.hip.rotation.x = -sw * 0.7; e.mesh.rightLeg.knee.rotation.x = Math.max(0, cs) * 0.7;
+        e.mesh.bodyPivot.position.y = Math.abs(sw) * 0.08;
+      } else {
+        e.mesh.leftLeg.hip.rotation.x *= 0.8; e.mesh.rightLeg.hip.rotation.x *= 0.8;
+      }
+    }
+  }
+
+  function updateBossAI(b, dt, dist, dirToP) {
+    const P = G.player;
+    ui.bossPct.textContent = `${Math.max(0, Math.ceil((b.hp / b.maxHp) * 100))}%`;
+    ui.bossBar.style.width = `${Math.max(0, (b.hp / b.maxHp) * 100)}%`;
+
+    if (b.spinTimer > 0) {
+      b.spinTimer -= dt; b.mesh.root.rotation.y += 18 * dt;
+      b.pos.addScaledVector(dirToP, (b.speed + 2.2) * dt);
+      b.mesh.leftArm.shoulderPivot.rotation.set(0, 0, 1.3);
+      b.mesh.rightArm.shoulderPivot.rotation.set(0, 0, -1.3);
+      if (Math.random() < 0.35) spawnParticles(b.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0xff5a1f, 2, 5, 0.2, 8);
+      if (dist < 2.2) damagePlayer(14, b.pos, {});
+      return;
+    }
+
+    b.rotY = Math.atan2(dirToP.x, dirToP.z);
+    if (dist > 4.2) b.pos.addScaledVector(dirToP, b.speed * 0.85 * dt);
+    b.mesh.rightArm.shoulderPivot.rotation.set(-0.6 + Math.sin(G.time * 5) * 0.25, 0, -0.2);
+    b.mesh.leftArm.shoulderPivot.rotation.set(-0.6 - Math.sin(G.time * 5) * 0.25, 0, 0.2);
+
+    b.skillCd -= dt; if (b.skillCd > 0) return;
+    const idx = b.skillIdx++ % 3;
+
+    if (b.type === "boss_chef") {
+      if (idx === 0) {
+        b.skillCd = 3.2;
+        spawnFloatText(b.pos.clone().add(new THREE.Vector3(0, 3.8, 0)), "🍳 如来神锅·扣杀!!", "#ff5a1f", 19);
+        spawnGiantPotHazard(P.pos.clone(), 1.15);
+      } else if (idx === 1) {
+        b.skillCd = 2.6; sfx.playToss();
+        spawnFloatText(b.pos.clone().add(new THREE.Vector3(0, 3.6, 0)), "🔥 烈火颠勺波!", "#fb923c", 17);
+        for (let k = -2; k <= 2; k++) {
+          spawnProjectile({ pos: b.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), dir: dirToP.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), k * 0.22), speed: 11.5, dmg: 14, kind: "fireball", sourcePos: b.pos });
+        }
+      } else {
+        b.skillCd = 3.4; b.spinTimer = 2.0; sfx.playSlash(3);
+        spawnFloatText(b.pos.clone().add(new THREE.Vector3(0, 3.6, 0)), "🌪️ 猛火旋风斩!", "#facc15", 18);
+      }
+    } else if (b.type === "boss_owner") {
+      if (idx === 0) {
+        b.skillCd = 2.7; sfx.playSalaryCut();
+        spawnFloatText(b.pos.clone().add(new THREE.Vector3(0, 3.7, 0)), "💸 扣你本月全勤奖!", "#f43f5e", 19);
+        for (let k = -2; k <= 2; k++) {
+          spawnProjectile({ pos: b.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), dir: dirToP.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), k * 0.25), speed: 10.8, dmg: 13, radius: 0.55, kind: "salary", salaryAmount: 500, salaryReason: "上班殴打顾客", sourcePos: b.pos });
+        }
+      } else if (idx === 1) {
+        b.skillCd = 3.0;
+        spawnFloatText(b.pos.clone().add(new THREE.Vector3(0, 3.7, 0)), "🫓 好好干，年底给你画大饼!", "#fbbf24", 18);
+        spawnBigPieHazard(P.pos.clone(), 1.0);
+      } else {
+        b.skillCd = 3.2; sfx.playRageAlarm();
+        spawnFloatText(b.pos.clone().add(new THREE.Vector3(0, 3.7, 0)), "📊 996 KPI 压榨射线!", "#ff0044", 18);
+        spawnBossLaser(b.pos.clone(), b.rotY - 0.75);
+      }
+    } else if (b.type === "boss_secret") {
+      if (idx === 0) {
+        b.skillCd = 3.3;
+        spawnFloatText(b.pos.clone().add(new THREE.Vector3(0, 4.2, 0)), "👑 五星连环神锅阵!", "#e879f9", 20);
+        spawnGiantPotHazard(P.pos.clone(), 1.05);
+        spawnGiantPotHazard(P.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, (Math.random() - 0.5) * 6)), 1.45);
+      } else if (idx === 1) {
+        b.skillCd = 2.4; sfx.playGunshot();
+        spawnFloatText(b.pos.clone().add(new THREE.Vector3(0, 4.0, 0)), "⭐ 差评罚单子弹风暴!", "#facc15", 19);
+        for (let k = -3; k <= 3; k++) {
+          spawnProjectile({ pos: b.pos.clone().add(new THREE.Vector3(0, 1.8, 0)), dir: dirToP.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), k * 0.2), speed: 12.8, dmg: 14, kind: k % 2 === 0 ? "salary" : "fireball", salaryAmount: k % 2 === 0 ? 800 : 0, salaryReason: "米其林差评罚款", sourcePos: b.pos });
+        }
+      } else {
+        b.skillCd = 3.0; b.spinTimer = 1.8;
+        spawnBigPieHazard(P.pos.clone(), 1.0);
+        spawnFloatText(b.pos.clone().add(new THREE.Vector3(0, 4.0, 0)), "🌪️ 食神制裁·大饼旋风!", "#c084fc", 19);
+      }
+    }
+  }
+
+  function updateProjectiles(dt) {
+    for (let i = G.projectiles.length - 1; i >= 0; i--) {
+      const pr = G.projectiles[i];
+      pr.life -= dt; pr.pos.addScaledVector(pr.dir, pr.speed * dt); pr.mesh.position.copy(pr.pos);
+      if (pr.kind === "salary") pr.mesh.rotation.y += 8 * dt;
+      let remove = pr.life <= 0 || Math.abs(pr.pos.x) > 13.5 || Math.abs(pr.pos.z) > 15.2;
+      if (!remove && pr.fromPlayer) {
+        for (const e of G.enemies) {
+          if (e.state === "dead_fly") continue;
+          if (Math.hypot(pr.pos.x - e.pos.x, pr.pos.z - e.pos.z) < pr.radius + e.radius) { damageEnemy(e, pr.dmg, pr.dir, true, true); remove = true; break; }
+        }
+      } else if (!remove) {
+        if (Math.hypot(pr.pos.x - G.player.pos.x, pr.pos.z - G.player.pos.z) < pr.radius + 0.65) {
+          damagePlayer(pr.dmg, pr.sourcePos, { reflectable: true, salaryAmount: pr.salaryAmount, salaryReason: pr.salaryReason });
+          remove = true;
+        }
+      }
+      if (remove) { scene.remove(pr.mesh); G.projectiles.splice(i, 1); }
+    }
+  }
+
+  function updateHazards(dt) {
+    const P = G.player;
+    for (let i = G.hazards.length - 1; i >= 0; i--) {
+      const h = G.hazards[i]; h.timer += dt;
+      if (h.kind === "giant_pot") {
+        const p = Math.min(1, h.timer / h.delay); h.fill.scale.setScalar(Math.max(0.05, p));
+        if (p < 1) h.pot.position.y = 18 * (1 - p * p * p);
+        else if (!h.slammed) {
+          h.slammed = true; h.pot.position.y = 2.45; sfx.playPotSlam(); G.shake = 0.65;
+          spawnParticles(h.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xff5a1f, 22, 8.5, 0.22, 15);
+          checkPropKnock(h.pos, 3.8, 16);
+          if (Math.hypot(P.pos.x - h.pos.x, P.pos.z - h.pos.z) < h.radius) {
+            damagePlayer(24, h.pos, { unblockable: true });
+            spawnFloatText(P.pos.clone().add(new THREE.Vector3(0, 2.3, 0)), "🍳 被大锅扣扁了!", "#ff5a1f", 19);
+          }
+        }
+      } else if (h.kind === "big_pie") {
+        const p = Math.min(1, h.timer / h.delay);
+        if (p < 1) h.pie.position.y = 14 * (1 - p * p);
+        else if (!h.slammed) {
+          h.slammed = true; h.pie.position.y = 0.18; sfx.playPotSlam(); G.shake = 0.4;
+          spawnParticles(h.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 0xfbbf24, 16, 6.5, 0.2, 14);
+          if (Math.hypot(P.pos.x - h.pos.x, P.pos.z - h.pos.z) < h.radius) damagePlayer(18, h.pos, { slow: true, salaryAmount: 300, salaryReason: "不吃老板画的饼" });
+        } else if (Math.hypot(P.pos.x - h.pos.x, P.pos.z - h.pos.z) < h.radius) P.slowTimer = Math.max(P.slowTimer, 0.35);
+      } else if (h.kind === "kpi_laser") {
+        if (h.timer >= h.delay) {
+          h.angle += h.sweepSpeed * dt; h.mesh.rotation.y = h.angle; h.hitTick -= dt;
+          if (h.hitTick <= 0) {
+            const lx = Math.sin(h.angle), lz = Math.cos(h.angle);
+            const px = P.pos.x - h.pos.x, pz = P.pos.z - h.pos.z, proj = px * lx + pz * lz;
+            if (proj > 0 && proj < 14 && Math.abs(px * lz - pz * lx) < 0.85) {
+              h.hitTick = 0.4; damagePlayer(14, h.pos, { salaryAmount: 400, salaryReason: "KPI 考核未通过" });
+            }
+          }
+        }
+      }
+      if (h.timer >= h.duration) { scene.remove(h.mesh); G.hazards.splice(i, 1); }
+    }
+  }
+
+  function updatePropsAndParticles(dt) {
+    for (const p of world.props) {
+      if (!p.userData.knocked) continue;
+      p.position.x += p.userData.vx * dt; p.position.z += p.userData.vz * dt; p.position.y += p.userData.vy * dt;
+      p.userData.vy -= 18 * dt; p.rotation.x += p.userData.rx * dt; p.rotation.z += p.userData.rz * dt;
+      const floorY = p.userData.radius > 1 ? 0.35 : 0.2;
+      if (p.position.y < floorY) {
+        p.position.y = floorY; p.userData.vy = Math.abs(p.userData.vy) * 0.28;
+        p.userData.vx *= 0.72; p.userData.vz *= 0.72; p.userData.rx *= 0.7; p.userData.rz *= 0.7;
+        if (Math.hypot(p.userData.vx, p.userData.vz) < 0.15) p.userData.knocked = false;
+      }
+      clampToBounds(p.position);
+    }
+    for (let i = G.particles.length - 1; i >= 0; i--) {
+      const pt = G.particles[i]; pt.userData.life -= dt;
+      pt.position.x += pt.userData.vx * dt; pt.position.y += pt.userData.vy * dt; pt.position.z += pt.userData.vz * dt;
+      pt.userData.vy -= pt.userData.gravity * dt;
+      pt.scale.setScalar(Math.max(0.01, pt.userData.life / pt.userData.maxLife));
+      if (pt.userData.life <= 0) { scene.remove(pt); G.particles.splice(i, 1); }
+    }
+  }
+
+  function updateStageProgression(dt) {
+    const alive = G.enemies.filter(e => e.state !== "dead_fly");
+    if ((G.state === "stage1" || G.state === "stage2") && alive.length > 0 && alive.length <= 5) {
+      const t = findNearestEnemy(G.player.pos, 99);
+      if (t) {
+        const dx = t.pos.x - G.player.pos.x, dz = t.pos.z - G.player.pos.z;
+        const dist = Math.hypot(dx, dz).toFixed(0);
+        let dirLabel;
+        if (G.cameraMode === "top") {
+          dirLabel = (dz < -2 ? "上" : dz > 2 ? "下" : "") + (dx < -2 ? "左" : dx > 2 ? "右" : "") || "附近";
+        } else {
+          const angToT = Math.atan2(dx, dz);
+          const rel = Math.atan2(Math.sin(angToT - G.player.yaw), Math.cos(angToT - G.player.yaw));
+          dirLabel = Math.abs(rel) < 0.45 ? "正前" : Math.abs(rel) > 2.5 ? "正后" : rel > 0 ? "左侧" : "右侧";
+        }
+        ui.radarArrow.textContent = `🧭 ${dirLabel} ${dist}m · ${t.name}`;
+        ui.radarArrow.classList.add("show");
+      }
+    } else ui.radarArrow.classList.remove("show");
+
+    if (G.state === "stage1") {
+      const mainAlive = alive.filter(e => !e.isHiddenTarget), hiddenAlive = alive.filter(e => e.isHiddenTarget);
+      if (alive.length === 0) startStage2();
+      else if (mainAlive.length === 0 && hiddenAlive.length > 0) {
+        if (!G.stage1MainCleared) {
+          G.stage1MainCleared = true; G.stage1GraceTimer = 11.0;
+          showBanner("大堂已清空！", `还有 ${hiddenAlive.length} 人躲在角落！`, "11 秒内顺手全清即可解锁隐藏 Boss 关！", 2600);
+        }
+        G.stage1GraceTimer -= dt;
+        ui.objText.textContent = `🔍 警方 ${Math.ceil(Math.max(0, G.stage1GraceTimer))}s 后破门！快去清理角落里的 ${hiddenAlive.length} 人！`;
+        if (G.stage1GraceTimer <= 0) startStage2();
+      }
+    }
+    if (G.state === "stage2") {
+      const flash = Math.sin(G.time * 14) > 0;
+      world.policeLightRed.intensity = flash ? 4.8 : 0.2; world.policeLightBlue.intensity = flash ? 0.2 : 4.8;
+      const copsAlive = alive.filter(e => e.type === "cop" || e.type === "riot" || e.type === "swat");
+      if (copsAlive.length === 0) {
+        if (G.stage2Wave === 1) { G.stage2Wave = 2; spawnPoliceWave(2); }
+        else startBossChef();
+      }
+    }
+  }
+
+  // 多视角相机丝滑控制器（第一人称 / 越肩 / 上帝视角）
+  function updateCamera(dt) {
+    const P = G.player;
+    if (G.vaultAnim > 0) G.vaultAnim = Math.max(0, G.vaultAnim - dt * 2.2);
+
+    if (G.state === "title") {
+      fp.rig.visible = false; playerMesh.root.visible = true;
+      G.camTargetPos.set(Math.sin(G.time * 0.45) * 1.4, 2.7, -12.6);
+      G.camTargetLook.set(0, 1.45, -8.8);
+      camera.position.lerp(G.camTargetPos, Math.min(1, dt * 5));
+      G.camCurrentLook.lerp(G.camTargetLook, Math.min(1, dt * 6));
+      camera.lookAt(G.camCurrentLook);
+      return;
+    }
+
+    if (G.state === "cook_intro" || G.state === "cook_vinegar" || G.state === "dialogue") {
+      camera.position.lerp(G.camTargetPos, Math.min(1, dt * 7));
+      G.camCurrentLook.lerp(G.camTargetLook, Math.min(1, dt * 8));
+    } else if (isCombatState()) {
+      if (G.cameraMode === "first") {
+        // 第一人称眼部视角（带奔跑轻晃 + 翻越出餐台跳起落感！）
+        const bobY = P.movingSpeed > 0.2 ? Math.abs(Math.sin(G.time * 13)) * 0.08 : 0;
+        const vaultY = Math.sin(G.vaultAnim * Math.PI) * 1.25;
+        const eyePos = new THREE.Vector3(P.pos.x, 1.72 + bobY + vaultY, P.pos.z);
+        const lookDist = 6.0;
+        const lookAtPos = new THREE.Vector3(
+          P.pos.x + Math.sin(P.yaw) * Math.cos(P.pitch) * lookDist,
+          1.72 + Math.sin(P.pitch) * lookDist,
+          P.pos.z + Math.cos(P.yaw) * Math.cos(P.pitch) * lookDist
+        );
+        camera.position.lerp(eyePos, Math.min(1, dt * 22));
+        G.camCurrentLook.lerp(lookAtPos, Math.min(1, dt * 22));
+      } else if (G.cameraMode === "shoulder") {
+        // 电影级越肩视角（紧随大厨右后上方，打 Boss 超有张力！）
+        const fwdX = Math.sin(P.yaw), fwdZ = Math.cos(P.yaw);
+        const rightX = -fwdZ, rightZ = fwdX;
+        const desiredPos = new THREE.Vector3(
+          P.pos.x - fwdX * 4.9 + rightX * 1.1,
+          3.45,
+          P.pos.z - fwdZ * 4.9 + rightZ * 1.1
+        );
+        desiredPos.x = Math.max(-13.1, Math.min(13.1, desiredPos.x));
+        desiredPos.z = Math.max(-14.6, Math.min(14.6, desiredPos.z));
+        const lookTarget = new THREE.Vector3(
+          P.pos.x + fwdX * 5.2,
+          1.45,
+          P.pos.z + fwdZ * 5.2
+        );
+        camera.position.lerp(desiredPos, Math.min(1, dt * 9));
+        G.camCurrentLook.lerp(lookTarget, Math.min(1, dt * 11));
+      } else {
+        // 上帝俯视无双视角
+        G.camTargetPos.set(P.pos.x * 0.72, 13.4, P.pos.z + 10.6);
+        G.camTargetLook.set(P.pos.x * 0.85, 0.9, P.pos.z - 0.8);
+        camera.position.lerp(G.camTargetPos, Math.min(1, dt * 7));
+        G.camCurrentLook.lerp(G.camTargetLook, Math.min(1, dt * 8));
+      }
+    }
+
+    if (G.shake > 0) {
+      G.shake = Math.max(0, G.shake - dt * 2.4);
+      camera.position.x += (Math.random() - 0.5) * G.shake;
+      camera.position.y += (Math.random() - 0.5) * G.shake;
+    }
+    camera.lookAt(G.camCurrentLook);
+  }
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    if (G.hitstop > 0) { G.hitstop -= dt; renderer.render(scene, camera); return; }
+
+    G.time += dt;
+    if (G.stats.comboTimer > 0) {
+      G.stats.comboTimer -= dt;
+      if (G.stats.comboTimer <= 0) { G.stats.combo = 0; ui.comboBox.classList.remove("show"); }
+    }
+    world.lanterns.forEach((l, i) => { l.rotation.z = Math.sin(G.time * 1.8 + i) * 0.08; });
+
+    if (G.state === "cook_intro" || G.state === "cook_vinegar") updateCooking(dt);
+    else if (isCombatState()) {
+      updatePlayer(dt);
+      updateFlyingShield(dt);
+      updateProjectiles(dt);
+      updateHazards(dt);
+      updateStageProgression(dt);
+    }
+    updateEnemies(dt);
+    updatePropsAndParticles(dt);
+    updateCamera(dt);
+    renderer.render(scene, camera);
+  }
+
+  window.addEventListener("resize", () => {
+    const w = container.clientWidth, h = Math.max(1, container.clientHeight);
+    camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+  });
+
+  playerMesh.root.position.copy(G.player.pos);
+  ui.loading.classList.add("hidden");
+  ui.title.classList.remove("hidden");
+  requestAnimationFrame(animate);
+};
+</script>
+</body>
+</html>
