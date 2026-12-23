@@ -2373,13 +2373,16 @@ window.initWokWarriorGame = function initWokWarriorGame() {
     updateDesertUI();
   }
 
-  // 所有综艺反应小游戏统一结算（处理中场奖惩 + 5秒极限速切三连杀！）
+  // 所有综艺反应小游戏统一结算（处理中场奖惩 + 5秒极限速切三连杀，严防切台重入打断！）
   function onMinigameFinish(kind, success) {
+    if (G.state === "tv_cut") return;
+    G.state = "tv_cut";
     ui.cookHud.classList.add("hidden");
     ui.desertHud.classList.remove("active");
     ui.showtimeBar.classList.remove("show");
     clearNonBossEnemies();
     clearDesertTargets();
+    if (G.flyingShield) { scene.remove(G.flyingShield.mesh); G.flyingShield = null; G.player.shieldOut = false; }
 
     const MS = G.mascotStage;
     const boss = G.activeBoss;
@@ -2425,10 +2428,12 @@ window.initWokWarriorGame = function initWokWarriorGame() {
       }
     }
 
-    // 普通中场小游戏结束 -> 切回霓虹美食大街继续暴打吉祥物！
-    tvCutTo(success ? "🎉 挑战成功！回到大街暴打吉祥物！" : "💥 挑战超时扣血！回到大街决战！", () => {
+    // 普通中场小游戏结束 -> 切回霓虹美食大街继续暴打吉祥物（不扣 Boss 血量，改为 Boss 破防硬直 + 玩家回血！）
+    G.state = "tv_cut";
+    tvCutTo(success ? "🎉 挑战成功！吉祥物破防，回到大街！" : "💥 挑战超时扣血！回到大街决战！", () => {
       setArenaEnv("street");
       G.state = "stage4_secret";
+      MS.switching = false;
       G.player.pos.set(0, 0, 25); G.player.yaw = 0; G.player.rotY = 0;
       ui.combatHud.classList.add("active"); ui.bossPanel.classList.add("show"); ui.btnCam.style.display = "flex";
       setCameraMode("shoulder"); sfx.setBGM("showtime");
@@ -2437,12 +2442,11 @@ window.initWokWarriorGame = function initWokWarriorGame() {
         boss.mesh.root.visible = true;
         boss.pos.set(0, 0, 33); boss.mesh.root.position.copy(boss.pos);
         if (success) {
-          const dmg = Math.round(boss.maxHp * 0.14);
-          boss.hp = Math.max(Math.round(boss.maxHp * 0.09), boss.hp - dmg);
-          boss.stunTimer = 4.2;
+          G.player.hp = Math.min(G.player.maxHp, G.player.hp + 25);
+          boss.stunTimer = 4.5;
           boss.mesh.setMood(kind === "vinegar" ? "green_gag" : "ko");
           boss.mesh.iconSprite.material.map = texDizzyIcon; boss.mesh.iconSprite.material.opacity = 1; boss.mesh.iconSprite.material.needsUpdate = true;
-          showBanner("SHOWTIME 破防！", kind === "vinegar" ? "西湖醋鱼立大功！" : kind === "phantom" ? "幻象全灭！" : "西部飞盖神枪手！", `吉祥物受到 -${dmg} 重创并陷入 4 秒硬直！`, 2400);
+          showBanner("SHOWTIME 破防！", kind === "vinegar" ? "西湖醋鱼立大功！" : kind === "phantom" ? "幻象全灭！" : "九宫格锅盖神枪手！", "吉祥物陷入 4.5 秒大硬直 + 你回复 25 HP，快亲自上去锤它！", 2400);
         } else {
           showBanner("挑战超时！", "受到综艺电击惩罚 -22 HP", "振作起来继续迎战吉祥物福宝！", 2200);
         }
@@ -2655,29 +2659,32 @@ window.initWokWarriorGame = function initWokWarriorGame() {
       });
     }
 
-    // 活体吉祥物隐藏 Boss：血量触发 3 大回忆杀/跨界小游戏 + 8% 锁血触发 5 秒极限速切三连尾杀！
+    // 活体吉祥物隐藏 Boss：严格阶段门锁（每次只触发 1 个小游戏，绝不跳阶段/绝不被连击打断！）
     if (e.type === "boss_mascot") {
       const MS = G.mascotStage;
+      if (MS.switching || G.state !== "stage4_secret") return;
       const pct = e.hp / e.maxHp;
       if (!MS.mg1Done && pct <= 0.75) {
-        MS.mg1Done = true;
+        e.hp = Math.ceil(e.maxHp * 0.75);
+        MS.mg1Done = true; MS.switching = true; G.state = "tv_cut";
         tvCutTo("📺 回忆杀①：重回灶台炒西湖醋鱼！", () => enterCookingMode("vinegar", false), 560);
         return;
       }
-      if (!MS.mg2Done && pct <= 0.50) {
-        MS.mg2Done = true;
+      if (MS.mg1Done && !MS.mg2Done && pct <= 0.50) {
+        e.hp = Math.ceil(e.maxHp * 0.50);
+        MS.mg2Done = true; MS.switching = true; G.state = "tv_cut";
         enterPhantomMinigame(false);
         return;
       }
-      if (!MS.mg3Done && pct <= 0.25) {
-        MS.mg3Done = true;
+      if (MS.mg1Done && MS.mg2Done && !MS.mg3Done && pct <= 0.25) {
+        e.hp = Math.ceil(e.maxHp * 0.25);
+        MS.mg3Done = true; MS.switching = true; G.state = "tv_cut";
         enterDesertMinigame(false);
         return;
       }
-      if (!MS.gauntletTriggered && pct <= 0.08) {
+      if (MS.mg1Done && MS.mg2Done && MS.mg3Done && !MS.gauntletTriggered && pct <= 0.08) {
         e.hp = Math.max(1, e.hp); // 锁血进入 5 秒极限速切三连尾杀！
-        MS.gauntletTriggered = true;
-        MS.gauntletStep = 1;
+        MS.gauntletTriggered = true; MS.gauntletStep = 1; MS.switching = true; G.state = "tv_cut";
         tvCutTo("⚡ FINAL SHOWTIME!! 5秒极限速切三连杀！！", () => enterCookingMode("vinegar", true), 700);
         return;
       }
@@ -2943,7 +2950,7 @@ window.initWokWarriorGame = function initWokWarriorGame() {
     world.doorsOpen = true; world.doorL.position.x = -6.2; world.doorR.position.x = 6.2;
 
     G.state = "dialogue"; G.prevCombatState = "stage4_secret";
-    G.mascotStage = { mg1Done: false, mg2Done: false, mg3Done: false, gauntletTriggered: false, gauntletStep: 0, savedBossHp: 0, mgTimer: 0, desertRound: 1, desertMaxRounds: 3, desertTargets: [], desertLids: [] };
+    G.mascotStage = { mg1Done: false, mg2Done: false, mg3Done: false, gauntletTriggered: false, gauntletStep: 0, switching: false, savedBossHp: 0, mgTimer: 0, desertRound: 1, desertMaxRounds: 3, desertTargets: [], desertLids: [], desertLidActive: null };
     G.player.hp = G.player.maxHp; G.player.hasShield = true;
     if (playerMesh.shieldMesh) playerMesh.shieldMesh.visible = true;
     fp.fpShieldPivot.visible = true; fp.rig.visible = false; playerMesh.root.visible = true;
